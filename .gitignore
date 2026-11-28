@@ -12,3 +12,11 @@
 *.user.*
 *.suo
 *.log
+
+# Internal / Legacy Docs
+AUDIT_REPORT.md
+UX_RESEARCH.md
+PROJECT_STATUS.md
+DESIGN_SYSTEM.md
+CHANGELOG.md
+/docs/
