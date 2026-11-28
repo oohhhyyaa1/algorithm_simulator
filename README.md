@@ -1,47 +1,138 @@
-# Algorythm
+# Algorythm CLI
 
-**An Algorithm Visual Simulation** — a native Qt 6 desktop studio for learning algorithms through step-by-step execution, synchronized explanations, and animated visualizations.
+An interactive CLI for learning and exploring algorithms and data structures.
 
-## Learning labs
+Developed and maintained by **Rayyan**.
 
-- Sorting: Bubble, Selection, Insertion, Merge, and Quick Sort.
-- Searching: Linear and Binary Search, including visible preparation when Binary Search receives unsorted data.
-- Data structures: linked lists, stacks, queues, and binary search trees with insertion, search, value-based deletion, and four traversal orders.
-- Graphs: BFS, DFS, and Dijkstra's shortest path on an editable weighted graph (2–12 nodes), with validated node and edge changes.
-- Algorithm comparison, custom inputs, presets, pseudocode, narration, operation counters, complexity summaries, and synchronized replay controls.
-- Predict-the-next-step challenges for all five sorting algorithms, Linear Search, and Binary Search, with feedback tied to each algorithm's actual trace decision.
-- BFS and DFS challenges that ask learners to predict whether an examined neighbor is new or already discovered.
-- Structure challenges that predict the next Stack/Queue removal or the selected BST traversal sequence before showing the operation.
-- A local recent-activity list lets learners resume sorting and searching with the same algorithm, input, and target, or reopen a graph with its edited nodes, weighted edges, start node, destination, and algorithm.
+**Algorythm CLI** is a terminal-based learning studio that visualizes sorting, searching, data structures, graph algorithms, and dual-algorithm comparisons through interactive step-by-step playback. Built with **C++17** and **FTXUI**, it features a cyberpunk-inspired dark aesthetic, responsive terminal layouts, and full support for both mouse clicks and keyboard navigation.
 
-Sorting and searching steps are generated from the C++ algorithm traces. Each element keeps its original identity while it changes position, so Qt Quick animates real swaps, shifts, merge writes, and binary-search preparation. Playback speed controls the pacing, with each automatic step spaced to let its transition complete.
+---
 
-Each reversible frame also captures the active loop variables, search bounds, pivot or key, merge cursors, counters, and current array. The learning panel shows that snapshot alongside synchronized narration and pseudocode, including when rewinding or seeking.
+## ⚡ Key Features
 
-Insertion Sort uses stable adjacent exchanges so every visual node keeps one identity during a move. Merge Sort records the output prefix and the remaining input nodes without duplicating or losing a node in intermediate frames. Linked-list, stack, and queue panels use incremental Qt item-model updates, so insertions and removals animate the affected node and the displacement of its neighbors. BST insertion updates existing tree positions in place and animates the new node into the hierarchy.
+- **Sorting Algorithms Studio**: Step through Bubble Sort, Selection Sort, Insertion Sort, Merge Sort, and Quick Sort with real-time proportional bar charts, operation narration, comparison counters, and swap metrics.
+- **Searching Algorithms Studio**: Visualize Linear Search and Binary Search with target tracing, midpoint inspection, and automated sorted-input preparation.
+- **Data Structures Studio**: Inspect and manipulate Singly Linked Lists, Stacks, Queues, and Binary Search Trees with real-time insertions, deletions, searches, and traversals (Inorder, Preorder, Postorder, Level-order).
+- **Graph Algorithms Studio**: Run Breadth-First Search (BFS), Depth-First Search (DFS), and Dijkstra's Shortest Path on weighted graphs with live node addition, edge editing, and shortest-path computation.
+- **Algorithm Comparison Studio**: Side-by-side synchronized dual-engine sorting benchmark on shared input.
+- **Interactive Playback**: Step forward, step backward, pause/play, seek, and adjust playback speed dynamically.
+- **Progressive Disclosure**: Access pseudocode, active variable snapshots, and execution invariants via contextual `[Details]` drawers without cluttering the screen.
+- **Mouse & Keyboard Support**: Click controls directly or navigate seamlessly with arrow keys and shortcuts.
 
-The workspace splitter remembers its preferred size. Navigation and the learning assistant can be collapsed, and Settings persists playback speed, reduced motion, and compact-sidebar preference locally, with a restore-defaults action. Graph traversal uses the same saved playback speed as the sorting and comparison traces.
+---
 
-The desktop controls use a dense dark theme with cyan/violet highlights, semantic navigation buttons, selected-state indicators, and clear primary/secondary action emphasis.
+## 🛠️ Technology Stack
 
-## Download
+- **Language**: C++17
+- **Terminal UI Framework**: [FTXUI v5.0.0](https://github.com/ArthurSonzogni/FTXUI)
+- **Build System**: CMake (3.21+) & Ninja / Make
+- **Testing**: CTest with comprehensive automated test coverage
+- **Zero GUI Dependencies**: Fully decoupled from Qt, QML, and desktop window managers.
 
-The current Windows x64 release is [Algorythm v1.3.1](https://github.com/RAYYAN-HTML/algorythm/releases/tag/v1.3.1). The release includes a deployable ZIP and `SHA256SUMS.txt` for checksum verification.
+---
 
-## Build
+## 🚀 Installation & Build
 
-Requirements: CMake 3.21+, a C++17 compiler, and Qt 6 with Quick and Quick Controls 2. Qt Test and Qt Quick Test are needed when `BUILD_TESTING` is enabled.
+### Prerequisites
+- CMake 3.21 or higher
+- C++17 compatible compiler (GCC 9+, Clang 10+, or MSVC 2019+)
+- Ninja (recommended) or Make
 
-```sh
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<kit> -DBUILD_TESTING=ON
+### Build Steps
+
+```bash
+# Clone the repository
+git clone https://github.com/oohhhyyaa1/algorithm_simulator.git
+cd algorithm_simulator
+
+# Configure the project
+cmake -B build -G "Ninja" -DBUILD_TESTING=ON
+
+# Compile the executable
 cmake --build build
-ctest --test-dir build --output-on-failure --no-tests=error
+
+# Run unit tests
+ctest --test-dir build --output-on-failure
 ```
 
-CTest runs the C++ algorithm/controller suite and, when `qmltestrunner` is on `PATH`, the Qt Quick component suite. The GitHub Actions workflow builds and tests Debug and Release configurations and runs QML lint with the generated module import path.
+### Running the Application
 
-Run `build/Algorythm.exe` on Windows, or the generated `Algorythm` executable on other platforms.
+```bash
+# On Linux / macOS
+./build/algorythm
 
-## Controls
+# On Windows
+.\build\algorythm.exe
+# or double-click run.bat
+```
 
-Use Play/Pause, previous/next, restart, the timeline, and speed slider. Sorting supports Space, Left, Right, and R shortcuts; Comparison applies those shortcuts to both traces. Inputs accept comma or whitespace separated integers.
+---
+
+## 🎮 Controls & Shortcuts
+
+| Action | Keyboard | Mouse |
+|---|---|---|
+| **Navigate Menus & Controls** | `↑` / `↓` / `Tab` / `Shift+Tab` | Hover / Click |
+| **Select / Activate** | `Enter` | Click |
+| **Play / Pause** | `Space` | Click `[▶/⏸ Play]` |
+| **Step Forward / Backward** | `→` / `←` | Click `[Next ▶]` / `[◀ Prev]` |
+| **Restart Visualization** | `R` / `r` | Click `[⏮ Restart]` |
+| **Return to Main Menu** | `Esc` | Click `[⮌ Menu]` |
+| **Exit Application** | `Q` / `q` (from Main Menu) | Click `Exit` |
+
+---
+
+## 📂 Project Structure
+
+```text
+├── CMakeLists.txt          # CMake build configuration with FetchContent for FTXUI
+├── README.md               # Project documentation
+├── CHANGELOG.md            # Release changelog
+├── run.bat                 # Windows quick-launch script
+├── src/
+│   ├── main.cpp            # TUI screens, event loop, and component routers
+│   ├── ui/
+│   │   └── theme.h         # Cyberpunk dark color theme and element styles
+│   ├── algorithms/
+│   │   ├── sortingalgorithms.h/cpp   # Bubble, Selection, Insertion, Merge, Quick Sort
+│   │   └── searchalgorithms.cpp      # Linear and Binary Search execution logic
+│   ├── datastructures/
+│   │   └── structures.h              # SinglyLinkedList, Stack, Queue, BST, WeightedGraph
+│   ├── controllers/
+│   │   ├── structurecontroller.h/cpp # Data structure state & traversal controller
+│   │   ├── graphcontroller.h/cpp     # Graph execution, editing & pathfinding
+│   │   └── settingscontroller.h      # Preferences, speed & history state
+│   └── engine/
+│       ├── step.h                    # ExecutionStep snapshot definition
+│       └── playbackcontroller.h/cpp  # Reversible step navigation and timing engine
+└── tests/
+    └── algorithm_tests.cpp # Test suite for sorting, searching, structures, and graphs
+```
+
+---
+
+## 🧪 Testing
+
+The test suite validates algorithm correctness, edge cases (empty arrays, single elements, reverse-sorted inputs), data structure invariants, shortest paths, and playback reversibility.
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Complete migration from Qt Quick/QML to pure C++17 and FTXUI.
+- [x] Responsive layout with vertical proportional sorting bars.
+- [x] Dual-engine sorting comparison.
+- [x] Live editable graphs with Dijkstra shortest path.
+- [ ] Custom graph layout visualizer with 2D coordinate positioning.
+- [ ] Additional algorithms (Radix Sort, Heap Sort, A* Search, AVL Trees).
+- [ ] Export execution trace to JSON / Markdown report.
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.

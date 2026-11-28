@@ -4,149 +4,387 @@
 #include <limits>
 #include <queue>
 #include <utility>
-#include <QVariantMap>
 
-GraphController::GraphController(QObject*p):QObject(p){
-    m_edges={{0,1,4},{0,2,2},{1,3,5},{2,3,1},{2,4,7},{3,5,2},{4,5,1},{5,6,3}};
-    m_timer.setInterval(650);connect(&m_timer,&QTimer::timeout,this,[this]{if(m_index+1<m_steps.size())++m_index;else m_timer.stop();emit changed();});run(0);
+GraphController::GraphController()
+{
+    m_edges = {{0,1,4},{0,2,2},{1,3,5},{2,3,1},{2,4,7},{3,5,2},{4,5,1},{5,6,3}};
+    run(0);
 }
-void GraphController::setSpeed(qreal speed){m_speed=qBound<qreal>(0.5,speed,3.0);m_timer.setInterval(qMax(100,int(650/m_speed)));emit changed();}
-const GraphStep&GraphController::current()const{static GraphStep empty;return m_steps.isEmpty()?empty:m_steps[qBound(0,m_index,m_steps.size()-1)];}
-QVariantList GraphController::visited()const{QVariantList a;for(int v:current().visited)a<<v;return a;}
-QVariantList GraphController::discovered()const{QVariantList a;for(int v:current().discovered)a<<v;return a;}
-int GraphController::active()const{return current().active;}int GraphController::edgeTo()const{return current().edgeTo;}QString GraphController::narration()const{return current().narration;}int GraphController::edgesExamined()const{return current().edges;}
-QStringList GraphController::distances()const{QStringList a;for(auto d:current().distances)a<<(d>=std::numeric_limits<long long>::max()/8?QStringLiteral("∞"):QString::number(d));return a;}
-QStringList GraphController::previousNodes()const{QStringList a;for(int node:current().previous)a<< (node<0?QStringLiteral("—"):QString::number(node));return a;}
-QStringList GraphController::priorityQueue()const{return current().priorityQueue;}
-QVariantList GraphController::edgeList()const{QVariantList a;for(auto e:m_edges){QVariantMap m;m["from"]=e.from;m["to"]=e.to;m["weight"]=e.weight;a<<m;}return a;}
-QVariantMap GraphController::configuration()const{return {{"nodeCount",m_nodeCount},{"startNode",m_startNode},{"edges",edgeList()}};}
-bool GraphController::restoreConfiguration(const QVariantMap&configuration){
-    const int nodeCount=configuration.value("nodeCount").toInt();
-    const int startNode=configuration.value("startNode").toInt();
-    const QVariantList edgeValues=configuration.value("edges").toList();
-    if(nodeCount<2||nodeCount>12||startNode<0||startNode>=nodeCount||edgeValues.size()>nodeCount*(nodeCount-1)/2){
-        emit error("The saved graph configuration has invalid node or start-node values.");
+
+void GraphController::setAlgorithm(const std::string &a)
+{
+    if (m_algorithm == a) return;
+    m_algorithm = a;
+    run(m_startNode);
+}
+
+void GraphController::setSpeed(double speed)
+{
+    m_speed = std::max(0.5, std::min(speed, 3.0));
+}
+
+const GraphStep& GraphController::current() const
+{
+    static const GraphStep empty;
+    if (m_steps.empty()) return empty;
+    int idx = std::max(0, std::min(m_index, static_cast<int>(m_steps.size()) - 1));
+    return m_steps[idx];
+}
+
+const std::vector<int>& GraphController::visited() const { return current().visited; }
+const std::vector<int>& GraphController::discovered() const { return current().discovered; }
+int GraphController::active() const { return current().active; }
+int GraphController::edgeTo() const { return current().edgeTo; }
+std::string GraphController::narration() const { return current().narration; }
+int GraphController::edgesExamined() const { return current().edges; }
+
+std::vector<std::string> GraphController::distances() const
+{
+    std::vector<std::string> a;
+    for (auto d : current().distances) {
+        if (d >= std::numeric_limits<long long>::max() / 8) a.push_back("∞");
+        else a.push_back(std::to_string(d));
+    }
+    return a;
+}
+
+std::vector<std::string> GraphController::previousNodes() const
+{
+    std::vector<std::string> a;
+    for (int node : current().previous) {
+        if (node < 0) a.push_back("—");
+        else a.push_back(std::to_string(node));
+    }
+    return a;
+}
+
+const std::vector<std::string>& GraphController::priorityQueue() const
+{
+    return current().priorityQueue;
+}
+
+GraphConfiguration GraphController::configuration() const
+{
+    return {m_nodeCount, m_startNode, m_edges};
+}
+
+bool GraphController::restoreConfiguration(const GraphConfiguration &config, std::string *errorMsg)
+{
+    if (config.nodeCount < 2 || config.nodeCount > 12 || config.startNode < 0 || config.startNode >= config.nodeCount || config.edges.size() > static_cast<size_t>(config.nodeCount * (config.nodeCount - 1) / 2)) {
+        if (errorMsg) *errorMsg = "The saved graph configuration has invalid node or start-node values.";
+        m_lastError = "The saved graph configuration has invalid node or start-node values.";
         return false;
     }
-    QVector<Edge> restoredEdges;
-    restoredEdges.reserve(edgeValues.size());
-    for(const QVariant&value:edgeValues){
-        const QVariantMap edge=value.toMap();
-        if(!edge.contains("from")||!edge.contains("to")||!edge.contains("weight")){
-            emit error("The saved graph contains an incomplete edge.");
+    std::vector<GraphEdge> restoredEdges;
+    restoredEdges.reserve(config.edges.size());
+    for (const auto &edge : config.edges) {
+        int from = edge.from;
+        int to = edge.to;
+        int weight = edge.weight;
+        if (from < 0 || to < 0 || from >= config.nodeCount || to >= config.nodeCount || from == to || weight < 0) {
+            if (errorMsg) *errorMsg = "The saved graph contains an invalid edge.";
+            m_lastError = "The saved graph contains an invalid edge.";
             return false;
         }
-        const int from=edge.value("from").toInt();
-        const int to=edge.value("to").toInt();
-        const int weight=edge.value("weight").toInt();
-        if(from<0||to<0||from>=nodeCount||to>=nodeCount||from==to||weight<0){
-            emit error("The saved graph contains an invalid edge.");
-            return false;
-        }
-        const bool duplicate=std::any_of(restoredEdges.cbegin(),restoredEdges.cend(),[from,to](const Edge&candidate){
-            return (candidate.from==from&&candidate.to==to)||(candidate.from==to&&candidate.to==from);
+        bool duplicate = std::any_of(restoredEdges.cbegin(), restoredEdges.cend(), [from, to](const GraphEdge &candidate) {
+            return (candidate.from == from && candidate.to == to) || (candidate.from == to && candidate.to == from);
         });
-        if(duplicate){
-            emit error("The saved graph contains the same undirected edge more than once.");
+        if (duplicate) {
+            if (errorMsg) *errorMsg = "The saved graph contains the same undirected edge more than once.";
+            m_lastError = "The saved graph contains the same undirected edge more than once.";
             return false;
         }
-        restoredEdges<<Edge{from,to,weight};
+        restoredEdges.push_back(edge);
     }
-    m_edges=std::move(restoredEdges);
-    m_nodeCount=nodeCount;
-    run(startNode);
+    m_edges = std::move(restoredEdges);
+    m_nodeCount = config.nodeCount;
+    run(config.startNode);
     return true;
 }
-QVariantList GraphController::shortestPathTo(int destination)const{
-    QVariantList path;
-    if(m_algorithm!="Dijkstra's Shortest Path"||destination<0||destination>=current().distances.size()||current().distances[destination]>=std::numeric_limits<long long>::max()/8)return path;
-    int node=destination;
-    for(int remaining=current().previous.size()+1;remaining>0&&node>=0;--remaining){path.prepend(node);if(node>=current().previous.size())return {};node=current().previous[node];}
-    if(path.isEmpty()||path.first().toInt()!=m_steps.first().active)return {};
+
+std::vector<int> GraphController::shortestPathTo(int destination) const
+{
+    std::vector<int> path;
+    if (m_algorithm != "Dijkstra's Shortest Path" || destination < 0 || destination >= static_cast<int>(current().distances.size()) || current().distances[destination] >= std::numeric_limits<long long>::max() / 8) return path;
+    int node = destination;
+    for (int remaining = static_cast<int>(current().previous.size()) + 1; remaining > 0 && node >= 0; --remaining) {
+        path.insert(path.begin(), node);
+        if (node >= static_cast<int>(current().previous.size())) return {};
+        node = current().previous[node];
+    }
+    if (path.empty() || path.front() != m_steps.front().active) return {};
     return path;
 }
-void GraphController::run(int start){
-    if(start<0||start>=m_nodeCount){emit error(QString("Choose a start node from 0 to %1.").arg(m_nodeCount-1));return;}
-    m_startNode=start;m_timer.stop();m_steps.clear();m_index=0;const int n=m_nodeCount;
-    QVector<QVector<QPair<int,int>>>adj(n);for(auto e:m_edges){adj[e.from].push_back({e.to,e.weight});adj[e.to].push_back({e.from,e.weight});}
-    QVector<bool>seen(n,false);QVector<int>visited;QVector<int>previous(n,-1);QStringList queued;int examined=0;QVector<long long>dist(n,std::numeric_limits<long long>::max()/4);
-    auto save=[&](int active,int to,const QString&text){GraphStep s;s.active=active;s.edgeTo=to;s.visited=visited;for(int node=0;node<n;++node)if(seen[node]||dist[node]<std::numeric_limits<long long>::max()/8)s.discovered<<node;s.distances=dist;s.previous=previous;s.priorityQueue=queued;s.edges=examined;s.narration=text;m_steps.push_back(s);};
-    if(m_algorithm=="Breadth-First Search"){
-        std::queue<int>q;q.push(start);seen[start]=true;save(start,-1,QString("Start BFS at node %1 and add it to the queue.").arg(start));
-        while(!q.empty()){int v=q.front();q.pop();visited<<v;save(v,-1,QString("Visit node %1. Its unvisited neighbors join the queue.").arg(v));for(auto[to,w]:adj[v]){(void)w;++examined;save(v,to,QString("Examine edge %1 → %2.").arg(v).arg(to));if(!seen[to]){seen[to]=true;q.push(to);}}}
-    }else if(m_algorithm=="Depth-First Search"){
-        std::function<void(int)>dfs=[&](int v){seen[v]=true;visited<<v;save(v,-1,QString("Visit node %1 and explore its neighbors deeply.").arg(v));for(auto[to,w]:adj[v]){(void)w;++examined;save(v,to,QString("Examine edge %1 → %2.").arg(v).arg(to));if(!seen[to])dfs(to);}};dfs(start);
-    }else{
-        using E=QPair<long long,int>;std::priority_queue<E,std::vector<E>,std::greater<E>>q;
-        auto snapshotQueue=[&](){auto copy=q;queued.clear();while(!copy.empty()){const auto [distance,node]=copy.top();copy.pop();queued<<QStringLiteral("%1:%2").arg(node).arg(distance);}};
-        dist[start]=0;q.push({0,start});snapshotQueue();save(start,-1,QString("Set the start node %1 distance to 0 and enqueue it.").arg(start));
-        while(!q.empty()){auto[d,v]=q.top();q.pop();snapshotQueue();if(d!=dist[v]||seen[v])continue;seen[v]=true;visited<<v;save(v,-1,QString("Settle node %1 with distance %2.").arg(v).arg(d));for(auto[to,w]:adj[v]){++examined;save(v,to,QString("Check edge weight %1 from %2 to %3.").arg(w).arg(v).arg(to));if(d+w<dist[to]){dist[to]=d+w;previous[to]=v;q.push({dist[to],to});snapshotQueue();save(v,to,QString("Update node %1 distance to %2 and add it to the priority queue.").arg(to).arg(dist[to]));}}}
+
+void GraphController::run(int start)
+{
+    if (start < 0 || start >= m_nodeCount) {
+        m_lastError = "Choose a start node from 0 to " + std::to_string(m_nodeCount - 1) + ".";
+        return;
     }
-    GraphStep done=current();done.active=-1;done.edgeTo=-1;done.visited=visited;done.discovered.clear();for(int node=0;node<n;++node)if(seen[node]||dist[node]<std::numeric_limits<long long>::max()/8)done.discovered<<node;done.distances=dist;done.previous=previous;done.edges=examined;done.narration=m_algorithm+" complete.";m_steps<<done;emit changed();
+    m_startNode = start;
+    m_playing = false;
+    m_steps.clear();
+    m_index = 0;
+    const int n = m_nodeCount;
+    std::vector<std::vector<std::pair<int, int>>> adj(n);
+    for (auto e : m_edges) {
+        adj[e.from].push_back({e.to, e.weight});
+        adj[e.to].push_back({e.from, e.weight});
+    }
+
+    std::vector<bool> seen(n, false);
+    std::vector<int> visitedNodes;
+    std::vector<int> previous(n, -1);
+    std::vector<std::string> queued;
+    int examined = 0;
+    std::vector<long long> dist(n, std::numeric_limits<long long>::max() / 4);
+
+    auto save = [&](int active, int to, const std::string &text) {
+        GraphStep s;
+        s.active = active;
+        s.edgeTo = to;
+        s.visited = visitedNodes;
+        for (int node = 0; node < n; ++node) {
+            if (seen[node] || dist[node] < std::numeric_limits<long long>::max() / 8) {
+                s.discovered.push_back(node);
+            }
+        }
+        s.distances = dist;
+        s.previous = previous;
+        s.priorityQueue = queued;
+        s.edges = examined;
+        s.narration = text;
+        m_steps.push_back(s);
+    };
+
+    if (m_algorithm == "Breadth-First Search") {
+        std::queue<int> q;
+        q.push(start);
+        seen[start] = true;
+        save(start, -1, "Start BFS at node " + std::to_string(start) + " and add it to the queue.");
+        while (!q.empty()) {
+            int v = q.front(); q.pop();
+            visitedNodes.push_back(v);
+            save(v, -1, "Visit node " + std::to_string(v) + ". Its unvisited neighbors join the queue.");
+            for (auto [to, w] : adj[v]) {
+                (void)w;
+                ++examined;
+                save(v, to, "Examine edge " + std::to_string(v) + " → " + std::to_string(to) + ".");
+                if (!seen[to]) {
+                    seen[to] = true;
+                    q.push(to);
+                }
+            }
+        }
+    } else if (m_algorithm == "Depth-First Search") {
+        std::function<void(int)> dfs = [&](int v) {
+            seen[v] = true;
+            visitedNodes.push_back(v);
+            save(v, -1, "Visit node " + std::to_string(v) + " and explore its neighbors deeply.");
+            for (auto [to, w] : adj[v]) {
+                (void)w;
+                ++examined;
+                save(v, to, "Examine edge " + std::to_string(v) + " → " + std::to_string(to) + ".");
+                if (!seen[to]) dfs(to);
+            }
+        };
+        dfs(start);
+    } else {
+        using E = std::pair<long long, int>;
+        std::priority_queue<E, std::vector<E>, std::greater<E>> q;
+        auto snapshotQueue = [&]() {
+            auto copy = q;
+            queued.clear();
+            while (!copy.empty()) {
+                const auto [distance, node] = copy.top();
+                copy.pop();
+                queued.push_back(std::to_string(node) + ":" + std::to_string(distance));
+            }
+        };
+        dist[start] = 0;
+        q.push({0, start});
+        snapshotQueue();
+        save(start, -1, "Set the start node " + std::to_string(start) + " distance to 0 and enqueue it.");
+        while (!q.empty()) {
+            auto [d, v] = q.top(); q.pop();
+            snapshotQueue();
+            if (d != dist[v] || seen[v]) continue;
+            seen[v] = true;
+            visitedNodes.push_back(v);
+            save(v, -1, "Settle node " + std::to_string(v) + " with distance " + std::to_string(d) + ".");
+            for (auto [to, w] : adj[v]) {
+                ++examined;
+                save(v, to, "Check edge weight " + std::to_string(w) + " from " + std::to_string(v) + " to " + std::to_string(to) + ".");
+                if (d + w < dist[to]) {
+                    dist[to] = d + w;
+                    previous[to] = v;
+                    q.push({dist[to], to});
+                    snapshotQueue();
+                    save(v, to, "Update node " + std::to_string(to) + " distance to " + std::to_string(dist[to]) + " and add it to the priority queue.");
+                }
+            }
+        }
+    }
+    GraphStep done = current();
+    done.active = -1;
+    done.edgeTo = -1;
+    done.visited = visitedNodes;
+    done.discovered.clear();
+    for (int node = 0; node < n; ++node) {
+        if (seen[node] || dist[node] < std::numeric_limits<long long>::max() / 8) {
+            done.discovered.push_back(node);
+        }
+    }
+    done.distances = dist;
+    done.previous = previous;
+    done.edges = examined;
+    done.narration = m_algorithm + " complete.";
+    m_steps.push_back(done);
 }
-void GraphController::next(){m_timer.stop();if(m_index+1<m_steps.size())++m_index;emit changed();}
-void GraphController::previous(){m_timer.stop();if(m_index>0)--m_index;emit changed();}
-void GraphController::restart(){m_timer.stop();m_index=0;emit changed();}
-void GraphController::playPause(){if(m_timer.isActive())m_timer.stop();else if(m_index+1<m_steps.size())m_timer.start();emit changed();}
-bool GraphController::addEdge(int from,int to,int weight){
-    const int maxUndirectedEdges=m_nodeCount*(m_nodeCount-1)/2;
-    if(from<0||to<0||from>=m_nodeCount||to>=m_nodeCount||from==to||weight<0){emit error(QString("Edge endpoints must be between 0 and %1, endpoints must differ, and weight must be nonnegative.").arg(m_nodeCount-1));return false;}
-    if(m_edges.size()>=maxUndirectedEdges){emit error(QString("The graph already has all %1 possible undirected edges.").arg(maxUndirectedEdges));return false;}
-    for(const Edge& edge:m_edges){
-        if((edge.from==from&&edge.to==to)||(edge.from==to&&edge.to==from)){
-            emit error("That undirected edge already exists.");
+
+void GraphController::next()
+{
+    m_playing = false;
+    if (m_index + 1 < static_cast<int>(m_steps.size())) ++m_index;
+}
+
+void GraphController::previous()
+{
+    m_playing = false;
+    if (m_index > 0) --m_index;
+}
+
+void GraphController::restart()
+{
+    m_playing = false;
+    m_index = 0;
+}
+
+void GraphController::playPause()
+{
+    if (m_playing) m_playing = false;
+    else if (m_index + 1 < static_cast<int>(m_steps.size())) m_playing = true;
+}
+
+void GraphController::startPlayback()
+{
+    if (m_index + 1 < static_cast<int>(m_steps.size())) m_playing = true;
+}
+
+void GraphController::pausePlayback()
+{
+    m_playing = false;
+}
+
+bool GraphController::addEdge(int from, int to, int weight, std::string *errorMsg)
+{
+    const int maxUndirectedEdges = m_nodeCount * (m_nodeCount - 1) / 2;
+    if (from < 0 || to < 0 || from >= m_nodeCount || to >= m_nodeCount || from == to || weight < 0) {
+        std::string err = "Edge endpoints must be between 0 and " + std::to_string(m_nodeCount - 1) + ", endpoints must differ, and weight must be nonnegative.";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
+        return false;
+    }
+    if (static_cast<int>(m_edges.size()) >= maxUndirectedEdges) {
+        std::string err = "The graph already has all " + std::to_string(maxUndirectedEdges) + " possible undirected edges.";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
+        return false;
+    }
+    for (const GraphEdge &edge : m_edges) {
+        if ((edge.from == from && edge.to == to) || (edge.from == to && edge.to == from)) {
+            std::string err = "That undirected edge already exists.";
+            if (errorMsg) *errorMsg = err;
+            m_lastError = err;
             return false;
         }
     }
-    m_edges<<Edge{from,to,weight};run(m_startNode);return true;
+    m_edges.push_back(GraphEdge{from, to, weight});
+    run(m_startNode);
+    return true;
 }
-bool GraphController::removeEdge(int from,int to){
-    if(from<0||to<0||from>=m_nodeCount||to>=m_nodeCount||from==to){
-        emit error(QString("Choose two different nodes from 0 to %1.").arg(m_nodeCount-1));
+
+bool GraphController::removeEdge(int from, int to, std::string *errorMsg)
+{
+    if (from < 0 || to < 0 || from >= m_nodeCount || to >= m_nodeCount || from == to) {
+        std::string err = "Choose two different nodes from 0 to " + std::to_string(m_nodeCount - 1) + ".";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
         return false;
     }
-    const auto edge=std::find_if(m_edges.begin(),m_edges.end(),[from,to](const Edge&candidate){
-        return (candidate.from==from&&candidate.to==to)||(candidate.from==to&&candidate.to==from);
+    auto edge = std::find_if(m_edges.begin(), m_edges.end(), [from, to](const GraphEdge &candidate) {
+        return (candidate.from == from && candidate.to == to) || (candidate.from == to && candidate.to == from);
     });
-    if(edge==m_edges.end()){
-        emit error("There is no edge between those nodes to remove.");
+    if (edge == m_edges.end()) {
+        std::string err = "There is no edge between those nodes to remove.";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
         return false;
     }
     m_edges.erase(edge);
     run(m_startNode);
     return true;
 }
-bool GraphController::addNode(){
-    constexpr int maximumNodes=12;
-    if(m_nodeCount>=maximumNodes){
-        emit error(QString("The custom graph supports at most %1 nodes.").arg(maximumNodes));
+
+bool GraphController::addNode(std::string *errorMsg)
+{
+    constexpr int maximumNodes = 12;
+    if (m_nodeCount >= maximumNodes) {
+        std::string err = "The custom graph supports at most " + std::to_string(maximumNodes) + " nodes.";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
         return false;
     }
     ++m_nodeCount;
     run(m_startNode);
     return true;
 }
-bool GraphController::removeNode(int node){
-    constexpr int minimumNodes=2;
-    if(node<0||node>=m_nodeCount){
-        emit error(QString("Choose a node from 0 to %1.").arg(m_nodeCount-1));
+
+bool GraphController::removeNode(int node, std::string *errorMsg)
+{
+    constexpr int minimumNodes = 2;
+    if (node < 0 || node >= m_nodeCount) {
+        std::string err = "Choose a node from 0 to " + std::to_string(m_nodeCount - 1) + ".";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
         return false;
     }
-    if(m_nodeCount<=minimumNodes){
-        emit error(QString("A graph must keep at least %1 nodes.").arg(minimumNodes));
+    if (m_nodeCount <= minimumNodes) {
+        std::string err = "A graph must keep at least " + std::to_string(minimumNodes) + " nodes.";
+        if (errorMsg) *errorMsg = err;
+        m_lastError = err;
         return false;
     }
-    m_edges.erase(std::remove_if(m_edges.begin(),m_edges.end(),[node](const Edge&edge){
-        return edge.from==node||edge.to==node;
-    }),m_edges.end());
-    for(Edge&edge:m_edges){
-        if(edge.from>node)--edge.from;
-        if(edge.to>node)--edge.to;
+    m_edges.erase(std::remove_if(m_edges.begin(), m_edges.end(), [node](const GraphEdge &edge) {
+        return edge.from == node || edge.to == node;
+    }), m_edges.end());
+
+    for (GraphEdge &edge : m_edges) {
+        if (edge.from > node) --edge.from;
+        if (edge.to > node) --edge.to;
     }
     --m_nodeCount;
-    if(m_startNode>node)--m_startNode;
-    else if(m_startNode==node)m_startNode=qMin(node,m_nodeCount-1);
+    if (m_startNode > node) --m_startNode;
+    else if (m_startNode == node) m_startNode = std::min(node, m_nodeCount - 1);
     run(m_startNode);
-    emit nodeRemoved(node);
     return true;
+}
+
+bool GraphController::update(std::chrono::milliseconds elapsed)
+{
+    if (!m_playing) return false;
+    m_elapsedSinceStep += elapsed;
+    auto stepInterval = std::chrono::milliseconds(std::max(100, static_cast<int>(650.0 / m_speed)));
+    if (m_elapsedSinceStep >= stepInterval) {
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
+        if (m_index + 1 < static_cast<int>(m_steps.size())) {
+            ++m_index;
+            return true;
+        } else {
+            m_playing = false;
+            return true;
+        }
+    }
+    return false;
 }

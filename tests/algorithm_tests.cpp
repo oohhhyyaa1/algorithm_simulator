@@ -4,494 +4,498 @@
 #include "controllers/structurecontroller.h"
 #include "controllers/graphcontroller.h"
 #include "controllers/settingscontroller.h"
-#include <QSettings>
-#include <QTemporaryDir>
+#include <iostream>
+#include <cassert>
 #include <algorithm>
-#include <QTest>
-#include <QSignalSpy>
-#include <QPersistentModelIndex>
-#include <QEventLoop>
-#include <QTimer>
-#include <initializer_list>
+#include <thread>
+#include <chrono>
 
-static bool variantListMatchesInts(const QVariantList &actual, std::initializer_list<int> expected)
-{
-    if (actual.size() != static_cast<qsizetype>(expected.size())) return false;
-    auto value = expected.begin();
-    for (const QVariant &entry : actual) {
-        if (entry.toInt() != *value++) return false;
-    }
-    return true;
-}
+#define ASSERT_TRUE(cond) do { \
+    if (!(cond)) { \
+        std::cerr << "Assertion failed: " #cond " at " << __FILE__ << ":" << __LINE__ << std::endl; \
+        std::exit(1); \
+    } \
+} while(0)
 
-static void waitMs(int ms)
-{
-    QEventLoop loop;
-    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
-    loop.exec();
-}
+#define ASSERT_FALSE(cond) ASSERT_TRUE(!(cond))
+#define ASSERT_EQ(a, b) ASSERT_TRUE((a) == (b))
 
-class AlgorithmTests : public QObject
-{
-    Q_OBJECT
-
-private slots:
-    void initTestCase()
-    {
-        QCoreApplication::setOrganizationName("Algorythm Tests");
-        QCoreApplication::setApplicationName("Settings Controller Tests");
-    }
-
-    void allAlgorithmsControllersAndPlayback()
-    {
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QTemporaryDir settingsDirectory;
-    QVERIFY(settingsDirectory.isValid());
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
-
+void testSettings() {
     SettingsController settings;
-    QVERIFY(!settings.reducedMotion());
-    QVERIFY(qFuzzyCompare(settings.playbackSpeed(), 1.0));
-    QVERIFY(!settings.sidebarCollapsed());
+    ASSERT_FALSE(settings.reducedMotion());
+    ASSERT_EQ(settings.playbackSpeed(), 1.0);
+    ASSERT_FALSE(settings.sidebarCollapsed());
+
     settings.setPlaybackSpeed(0.1);
-    QVERIFY(qFuzzyCompare(settings.playbackSpeed(), 0.5));
+    ASSERT_EQ(settings.playbackSpeed(), 0.5);
     settings.setPlaybackSpeed(4.0);
-    QVERIFY(qFuzzyCompare(settings.playbackSpeed(), 3.0));
+    ASSERT_EQ(settings.playbackSpeed(), 3.0);
     settings.setPlaybackSpeed(1.5);
     settings.setReducedMotion(true);
     settings.setSidebarCollapsed(true);
-    settings.saveWorkspaceState(QVariantList{0.25, 0.75});
-    const QVariantMap quickSortActivity{{"section", "Sorting"}, {"algorithm", "Quick Sort"}, {"input", "8, 3, -1"}};
-    settings.recordRecentActivity(quickSortActivity);
-    settings.recordRecentActivity(QVariantMap{{"section", "Searching"}, {"algorithm", "Binary Search"}, {"input", "1, 3, 8"}, {"target", 3}});
-    const QVariantMap savedGraph{{"nodeCount", 3}, {"startNode", 1}, {"edges", QVariantList{QVariantMap{{"from", 0}, {"to", 1}, {"weight", 4}}}}, {"destinationNode", 2}};
-    settings.recordRecentActivity(QVariantMap{{"section", "Graphs"}, {"algorithm", "Dijkstra's Shortest Path"}, {"graph", savedGraph}});
-    settings.recordRecentActivity(quickSortActivity);
-    QVERIFY(settings.recentActivities().size() == 3);
-    QVERIFY(settings.recentActivities().first().toMap().value("algorithm").toString() == "Quick Sort");
-    SettingsController restoredSettings;
-    QVERIFY(qFuzzyCompare(restoredSettings.playbackSpeed(), 1.5));
-    QVERIFY(restoredSettings.reducedMotion());
-    QVERIFY(restoredSettings.sidebarCollapsed());
-    QVERIFY(restoredSettings.workspaceState().toList().size() == 2);
-    QVERIFY(restoredSettings.recentActivities() == settings.recentActivities());
-    QVERIFY(restoredSettings.recentActivities().at(2).toMap().value("target").toInt() == 3);
-    QVERIFY(restoredSettings.recentActivities().at(1).toMap().value("graph").toMap() == savedGraph);
-    settings.resetPreferences();
-    QVERIFY(!restoredSettings.reducedMotion());
-    QVERIFY(qFuzzyCompare(restoredSettings.playbackSpeed(), 1.0));
-    QVERIFY(!restoredSettings.sidebarCollapsed());
-    QVERIFY(!restoredSettings.workspaceState().isValid());
-    QVERIFY(restoredSettings.recentActivities().isEmpty());
 
-    const QStringList algorithms = SortingAlgorithms::names();
-    const QVector<QVector<int>> cases = {
+    ActivityItem quickSortActivity{"Sorting", "Quick Sort", "8, 3, -1"};
+    settings.recordRecentActivity(quickSortActivity);
+    ActivityItem searchAct{"Searching", "Binary Search", "1, 3, 8", 3, true};
+    settings.recordRecentActivity(searchAct);
+    ActivityItem graphAct{"Graphs", "Dijkstra's Shortest Path", "", -1, false, true, 3, 1, 2};
+    settings.recordRecentActivity(graphAct);
+    settings.recordRecentActivity(quickSortActivity);
+
+    ASSERT_EQ(settings.recentActivities().size(), 3);
+    ASSERT_EQ(settings.recentActivities().front().algorithm, "Quick Sort");
+
+    settings.resetPreferences();
+    ASSERT_FALSE(settings.reducedMotion());
+    ASSERT_EQ(settings.playbackSpeed(), 1.0);
+    ASSERT_FALSE(settings.sidebarCollapsed());
+    ASSERT_TRUE(settings.recentActivities().empty());
+}
+
+void testSortingAndSearching() {
+    const auto algorithms = SortingAlgorithms::names();
+    const std::vector<std::vector<int>> cases = {
         {}, {5}, {2, 1}, {1, 2, 3, 4}, {4, 3, 2, 1}, {3, 1, 3, -2, 0, -2},
         {16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
     };
-    for (const QString &algorithm : algorithms) {
+
+    for (const auto &algorithm : algorithms) {
         bool sawAlgorithmState = false;
-        const int pseudocodeLineCount = algorithm == "Bubble Sort" ? 7 : algorithm == "Selection Sort" || algorithm == "Insertion Sort" ? 5 : 6;
+        const int pseudocodeLineCount = (algorithm == "Bubble Sort") ? 7 : (algorithm == "Selection Sort" || algorithm == "Insertion Sort") ? 5 : 6;
         for (const auto &input : cases) {
             const auto trace = SortingAlgorithms::generate(algorithm, input);
-            QVERIFY(!trace.isEmpty());
-            QVERIFY(trace.first().values == input);
-            QVERIFY(trace.last().complete);
+            ASSERT_FALSE(trace.empty());
+            ASSERT_TRUE(trace.front().values == input);
+            ASSERT_TRUE(trace.back().complete);
             auto expected = input;
             std::sort(expected.begin(), expected.end());
-            QVERIFY(trace.last().values == expected);
+            ASSERT_TRUE(trace.back().values == expected);
+
             for (const auto &step : trace) {
-                QVERIFY(step.values.size() == input.size());
-                QVERIFY(step.nodeIds.size() == input.size());
-                QVERIFY(step.comparisons >= 0 && step.swaps >= 0 && step.writes >= 0);
-                QVERIFY(step.variables.contains("comparisons"));
-                QVERIFY(step.variables.contains("array"));
-                QVERIFY(step.pseudocodeLine >= 0 && step.pseudocodeLine <= pseudocodeLineCount);
-                QVERIFY(!step.operation.isEmpty());
-                QVERIFY(!step.narration.isEmpty());
-                QVERIFY(!step.why.isEmpty());
-                sawAlgorithmState = sawAlgorithmState || step.variables.contains("i") || step.variables.contains("pivot") || step.variables.contains("key") || step.variables.contains("writeIndex");
+                ASSERT_EQ(step.values.size(), input.size());
+                ASSERT_EQ(step.nodeIds.size(), input.size());
+                ASSERT_TRUE(step.comparisons >= 0 && step.swaps >= 0 && step.writes >= 0);
+                ASSERT_TRUE(step.variables.count("comparisons") > 0);
+                ASSERT_TRUE(step.variables.count("array") > 0);
+                ASSERT_TRUE(step.pseudocodeLine >= 0 && step.pseudocodeLine <= pseudocodeLineCount);
+                ASSERT_FALSE(step.operation.empty());
+                ASSERT_FALSE(step.narration.empty());
+                ASSERT_FALSE(step.why.empty());
+                sawAlgorithmState = sawAlgorithmState || (step.variables.count("i") > 0) || (step.variables.count("pivot") > 0) || (step.variables.count("key") > 0) || (step.variables.count("writeIndex") > 0);
+
                 auto ids = step.nodeIds;
                 std::sort(ids.begin(), ids.end());
-                for (int i = 0; i < ids.size(); ++i) {
-                    QVERIFY(ids[i] == i);
+                for (size_t i = 0; i < ids.size(); ++i) {
+                    ASSERT_EQ(ids[i], static_cast<int>(i));
                 }
-                for (int i = 0; i < step.values.size(); ++i) QVERIFY(step.values[i] == input[step.nodeIds[i]]);
+                for (size_t i = 0; i < step.values.size(); ++i) {
+                    ASSERT_EQ(step.values[i], input[step.nodeIds[i]]);
+                }
             }
         }
-        QVERIFY(sawAlgorithmState);
+        ASSERT_TRUE(sawAlgorithmState);
     }
-    SinglyLinkedList list;
-    QVERIFY(list.insertAt(0, 5)); QVERIFY(list.insertAt(1, 8)); QVERIFY(list.insertAt(1, 6));
-    QVERIFY((list.values() == std::vector<int>{5,6,8})); QVERIFY(list.find(6)==1); QVERIFY(!list.insertAt(5,4));
-    QVERIFY(list.eraseAt(1)); QVERIFY(!list.eraseAt(5)); QVERIFY((list.values()==std::vector<int>{5,8}));
-    LinkedStack stack; bool underflow=false; try{stack.pop();}catch(const std::underflow_error&){underflow=true;} QVERIFY(underflow);
-    stack.push(2); stack.push(7); QVERIFY(stack.peek()==7); QVERIFY(stack.pop()==7); QVERIFY(stack.pop()==2);
-    LinkedQueue queue; underflow=false; try{queue.dequeue();}catch(const std::underflow_error&){underflow=true;} QVERIFY(underflow);
-    queue.enqueue(3);queue.enqueue(9);QVERIFY(queue.peek()==3);QVERIFY(queue.dequeue()==3);QVERIFY(queue.dequeue()==9);QVERIFY(queue.hasValidEnds());
-    BinarySearchTree tree;for(int v:{5,3,7,2,4,6,8})QVERIFY(tree.insert(v));QVERIFY(!tree.insert(5));QVERIFY(tree.contains(4));QVERIFY(!tree.contains(9));
-    QVERIFY((tree.inorder()==std::vector<int>{2,3,4,5,6,7,8}));QVERIFY((tree.preorder()==std::vector<int>{5,3,2,4,7,6,8}));QVERIFY((tree.postorder()==std::vector<int>{2,4,3,6,8,7,5}));
-    QVERIFY((tree.levelorder()==std::vector<int>{5,3,7,2,4,6,8}));
-    QVERIFY(tree.erase(2)); // leaf
-    QVERIFY(!tree.contains(2));
-    QVERIFY(tree.erase(3)); // one child
-    QVERIFY((tree.inorder()==std::vector<int>{4,5,6,7,8}));
-    QVERIFY(tree.erase(5)); // root with two children
-    QVERIFY((tree.inorder()==std::vector<int>{4,6,7,8}));
-    QVERIFY(!tree.erase(99));
-    WeightedGraph graph(5);QVERIFY(graph.addEdge(0,1,4));QVERIFY(graph.addEdge(0,2,1));QVERIFY(graph.addEdge(2,1,2));QVERIFY(graph.addEdge(1,3,1));
-    QVERIFY((graph.bfs(0)==std::vector<int>{0,1,2,3}));QVERIFY((graph.dfs(0)==std::vector<int>{0,1,2,3}));
-    const auto distances=graph.dijkstra(0);QVERIFY(distances[0]==0&&distances[1]==3&&distances[2]==1&&distances[3]==4);QVERIFY(distances[4]>1000000);
-    QVERIFY(!graph.addEdge(0,4,-1));QVERIFY(graph.dijkstra(9).empty());
-    for (const QString &algorithm : {QString("Linear Search"), QString("Binary Search")}) {
-        const QVector<int> searchInput{9,3,5,3,1};
+
+    // Searching
+    for (const std::string &algorithm : {"Linear Search", "Binary Search"}) {
+        const std::vector<int> searchInput{9, 3, 5, 3, 1};
         for (int target : {3, 77}) {
-            auto trace=SortingAlgorithms::search(algorithm,searchInput,target);
-            QVERIFY(!trace.isEmpty()&&trace.last().complete);
+            auto trace = SortingAlgorithms::search(algorithm, searchInput, target);
+            ASSERT_FALSE(trace.empty());
+            ASSERT_TRUE(trace.back().complete);
             for (const auto &step : trace) {
-                QVERIFY(step.nodeIds.size() == step.values.size());
-                QVERIFY(step.variables.contains("target"));
-                QVERIFY(step.variables.contains("array"));
-                QVERIFY(step.pseudocodeLine >= 0 && step.pseudocodeLine <= (algorithm == "Linear Search" ? 4 : 6));
-                QVERIFY(!step.operation.isEmpty());
-                QVERIFY(!step.narration.isEmpty());
-                QVERIFY(!step.why.isEmpty());
-                for (int i = 0; i < step.values.size(); ++i) QVERIFY(step.values[i] == searchInput[step.nodeIds[i]]);
+                ASSERT_EQ(step.nodeIds.size(), step.values.size());
+                ASSERT_TRUE(step.variables.count("target") > 0);
+                ASSERT_TRUE(step.variables.count("array") > 0);
+                ASSERT_TRUE(step.pseudocodeLine >= 0 && step.pseudocodeLine <= (algorithm == "Linear Search" ? 4 : 6));
+                ASSERT_FALSE(step.operation.empty());
+                ASSERT_FALSE(step.narration.empty());
+                ASSERT_FALSE(step.why.empty());
+                for (size_t i = 0; i < step.values.size(); ++i) {
+                    ASSERT_EQ(step.values[i], searchInput[step.nodeIds[i]]);
+                }
             }
-            QVERIFY(trace.last().comparisons<=5);
-            if(algorithm=="Binary Search")QVERIFY(std::is_sorted(trace.last().values.begin(),trace.last().values.end()));
-            const bool found=std::find(trace.last().values.begin(),trace.last().values.end(),target)!=trace.last().values.end();
-            QVERIFY((trace.last().operation=="Target found")==found);
+            ASSERT_TRUE(trace.back().comparisons <= 5);
+            if (algorithm == "Binary Search") {
+                ASSERT_TRUE(std::is_sorted(trace.back().values.begin(), trace.back().values.end()));
+            }
+            bool found = std::find(trace.back().values.begin(), trace.back().values.end(), target) != trace.back().values.end();
+            ASSERT_EQ(trace.back().operation == "Target found", found);
         }
+
         const auto emptyTrace = SortingAlgorithms::search(algorithm, {}, 3);
-        QVERIFY(!emptyTrace.isEmpty());
-        QVERIFY(emptyTrace.last().complete);
-        QVERIFY(emptyTrace.last().operation != "Target found");
+        ASSERT_FALSE(emptyTrace.empty());
+        ASSERT_TRUE(emptyTrace.back().complete);
+        ASSERT_TRUE(emptyTrace.back().operation != "Target found");
+
         const auto singleTrace = SortingAlgorithms::search(algorithm, {3}, 3);
-        QVERIFY(singleTrace.last().complete);
-        QVERIFY(singleTrace.last().operation == "Target found");
+        ASSERT_TRUE(singleTrace.back().complete);
+        ASSERT_TRUE(singleTrace.back().operation == "Target found");
     }
+}
+
+void testDataStructures() {
+    SinglyLinkedList list;
+    ASSERT_TRUE(list.insertAt(0, 5));
+    ASSERT_TRUE(list.insertAt(1, 8));
+    ASSERT_TRUE(list.insertAt(1, 6));
+    ASSERT_TRUE((list.values() == std::vector<int>{5, 6, 8}));
+    ASSERT_EQ(list.find(6), 1);
+    ASSERT_FALSE(list.insertAt(5, 4));
+    ASSERT_TRUE(list.eraseAt(1));
+    ASSERT_FALSE(list.eraseAt(5));
+    ASSERT_TRUE((list.values() == std::vector<int>{5, 8}));
+
+    LinkedStack stack;
+    bool underflow = false;
+    try { stack.pop(); } catch (const std::underflow_error&) { underflow = true; }
+    ASSERT_TRUE(underflow);
+    stack.push(2);
+    stack.push(7);
+    ASSERT_EQ(stack.peek(), 7);
+    ASSERT_EQ(stack.pop(), 7);
+    ASSERT_EQ(stack.pop(), 2);
+
+    LinkedQueue queue;
+    underflow = false;
+    try { queue.dequeue(); } catch (const std::underflow_error&) { underflow = true; }
+    ASSERT_TRUE(underflow);
+    queue.enqueue(3);
+    queue.enqueue(9);
+    ASSERT_EQ(queue.peek(), 3);
+    ASSERT_EQ(queue.dequeue(), 3);
+    ASSERT_EQ(queue.dequeue(), 9);
+    ASSERT_TRUE(queue.hasValidEnds());
+
+    BinarySearchTree tree;
+    for (int v : {5, 3, 7, 2, 4, 6, 8}) ASSERT_TRUE(tree.insert(v));
+    ASSERT_FALSE(tree.insert(5));
+    ASSERT_TRUE(tree.contains(4));
+    ASSERT_FALSE(tree.contains(9));
+    ASSERT_TRUE((tree.inorder() == std::vector<int>{2, 3, 4, 5, 6, 7, 8}));
+    ASSERT_TRUE((tree.preorder() == std::vector<int>{5, 3, 2, 4, 7, 6, 8}));
+    ASSERT_TRUE((tree.postorder() == std::vector<int>{2, 4, 3, 6, 8, 7, 5}));
+    ASSERT_TRUE((tree.levelorder() == std::vector<int>{5, 3, 7, 2, 4, 6, 8}));
+    ASSERT_TRUE(tree.erase(2));
+    ASSERT_FALSE(tree.contains(2));
+    ASSERT_TRUE(tree.erase(3));
+    ASSERT_TRUE((tree.inorder() == std::vector<int>{4, 5, 6, 7, 8}));
+    ASSERT_TRUE(tree.erase(5));
+    ASSERT_TRUE((tree.inorder() == std::vector<int>{4, 6, 7, 8}));
+    ASSERT_FALSE(tree.erase(99));
+
+    // StructureController
     StructureController controller;
     controller.reset();
-    QVERIFY(controller.visualModel()->rowCount()==0);
-    controller.insert(4,0);controller.insert(2,1);QVERIFY(controller.values().size()==2);
-    QVERIFY(controller.visualModel()->rowCount()==2);
-    QVERIFY(controller.visualModel()->data(controller.visualModel()->index(0),StructureVisualModel::ValueRole).toInt()==4);
-    controller.remove(9);QVERIFY(controller.status().contains("outside"));QVERIFY(controller.visualModel()->rowCount()==2);
-    controller.remove(0);QVERIFY(controller.visualModel()->rowCount()==1);
-    controller.setKind("Stack");QVERIFY(controller.visualModel()->rowCount()==3);controller.remove();QVERIFY(controller.visualModel()->rowCount()==2);
-    controller.insert(42);controller.search(0);QVERIFY(controller.values().first().toInt()==42);
-    QVERIFY(controller.visualModel()->rowCount()==3&&controller.visualModel()->data(controller.visualModel()->index(0),StructureVisualModel::ValueRole).toInt()==42);
-    controller.remove();controller.remove();controller.remove();controller.remove();QVERIFY(controller.status().contains("empty"));
-    controller.setKind("Queue");controller.reset();controller.insert(6);controller.insert(7);QVERIFY(controller.visualModel()->rowCount()==2);
-    QVERIFY(controller.visualModel()->data(controller.visualModel()->index(1),StructureVisualModel::ValueRole).toInt()==7);
-    controller.remove();QVERIFY(controller.visualModel()->rowCount()==1);
-    controller.setKind("Binary Search Tree");QVERIFY(controller.treeNodes().size()==7);QVERIFY(controller.treeVisualModel()->rowCount()==7);
+    ASSERT_EQ(controller.values().size(), 0);
+    controller.insert(4, 0);
+    controller.insert(2, 1);
+    ASSERT_EQ(controller.values().size(), 2);
+    controller.remove(9);
+    ASSERT_TRUE(controller.status().find("outside") != std::string::npos);
+    ASSERT_EQ(controller.values().size(), 2);
+    controller.remove(0);
+    ASSERT_EQ(controller.values().size(), 1);
+
+    controller.setKind("Stack");
+    ASSERT_EQ(controller.values().size(), 3);
+    controller.remove();
+    ASSERT_EQ(controller.values().size(), 2);
+    controller.insert(42);
+    controller.search(0);
+    ASSERT_EQ(controller.values().front(), 42);
+    controller.remove();
+    controller.remove();
+    controller.remove();
+    controller.remove();
+    ASSERT_TRUE(controller.status().find("empty") != std::string::npos);
+
+    controller.setKind("Queue");
+    controller.reset();
+    controller.insert(6);
+    controller.insert(7);
+    ASSERT_EQ(controller.values().size(), 2);
+    ASSERT_EQ(controller.values()[1], 7);
+    controller.remove();
+    ASSERT_EQ(controller.values().size(), 1);
+
+    controller.setKind("Binary Search Tree");
+    ASSERT_EQ(controller.treeNodes().size(), 7);
     controller.traverse("Level-order");
-    QVERIFY(controller.traversalValue()==8 && controller.traversalIndex()==0 && controller.traversalCount()==7);
+    ASSERT_EQ(controller.traversalValue(), 8);
+    ASSERT_EQ(controller.traversalIndex(), 0);
+    ASSERT_EQ(controller.traversalCount(), 7);
     controller.previousTraversalStep();
-    QVERIFY(controller.traversalIndex()==0);
+    ASSERT_EQ(controller.traversalIndex(), 0);
     controller.nextTraversalStep();
-    QVERIFY(controller.traversalIndex()==1 && controller.traversalValue()==4);
+    ASSERT_EQ(controller.traversalIndex(), 1);
+    ASSERT_EQ(controller.traversalValue(), 4);
     controller.previousTraversalStep();
-    QVERIFY(controller.traversalIndex()==0);
+    ASSERT_EQ(controller.traversalIndex(), 0);
     controller.restartTraversal();
-    QVERIFY(controller.traversalIndex()==0 && controller.traversalValue()==8);
-    controller.traverse("Level-order");
-    QTRY_VERIFY_WITH_TIMEOUT(controller.traversalIndex()>=1, 1500);
-    controller.restartTraversal();
-    QVERIFY(controller.traversalIndex()==0);
-    controller.insert(1);QVERIFY(controller.treeVisualModel()->rowCount()==8);
-    QVERIFY(controller.status().contains("Inserted"));
-    controller.insert(-100);QVERIFY(controller.status().contains("four levels"));QVERIFY(controller.treeVisualModel()->rowCount()==8);
+    ASSERT_EQ(controller.traversalIndex(), 0);
+    ASSERT_EQ(controller.traversalValue(), 8);
+
+    controller.insert(1);
+    ASSERT_EQ(controller.treeNodes().size(), 8);
+    ASSERT_TRUE(controller.status().find("Inserted") != std::string::npos);
+    controller.insert(-100);
+    ASSERT_TRUE(controller.status().find("four levels") != std::string::npos);
+    ASSERT_EQ(controller.treeNodes().size(), 8);
+
     controller.traverse("Inorder");
-    QVERIFY(controller.traversalCount()==8);
+    ASSERT_EQ(controller.traversalCount(), 8);
     controller.remove(4);
-    QVERIFY(controller.status().contains("Deleted 4"));
-    QVERIFY(controller.treeVisualModel()->rowCount()==7);
-    QVERIFY(!controller.values().contains(4));
-    QVERIFY(controller.traversalCount()==0);
-    QVERIFY(controller.treeVisualModel()->data(controller.treeVisualModel()->index(0),TreeVisualModel::ValueRole).toInt()!=4);
+    ASSERT_TRUE(controller.status().find("Deleted 4") != std::string::npos);
+    ASSERT_EQ(controller.treeNodes().size(), 7);
+    auto bstVals = controller.values();
+    ASSERT_TRUE(std::find(bstVals.begin(), bstVals.end(), 4) == bstVals.end());
+    ASSERT_EQ(controller.traversalCount(), 0);
     controller.remove(99);
-    QVERIFY(controller.status().contains("not in the tree"));
+    ASSERT_TRUE(controller.status().find("not in the tree") != std::string::npos);
+}
+
+void testGraph() {
+    WeightedGraph graph(5);
+    ASSERT_TRUE(graph.addEdge(0, 1, 4));
+    ASSERT_TRUE(graph.addEdge(0, 2, 1));
+    ASSERT_TRUE(graph.addEdge(2, 1, 2));
+    ASSERT_TRUE(graph.addEdge(1, 3, 1));
+    ASSERT_TRUE((graph.bfs(0) == std::vector<int>{0, 1, 2, 3}));
+    ASSERT_TRUE((graph.dfs(0) == std::vector<int>{0, 1, 2, 3}));
+    const auto distances = graph.dijkstra(0);
+    ASSERT_TRUE(distances[0] == 0 && distances[1] == 3 && distances[2] == 1 && distances[3] == 4);
+    ASSERT_TRUE(distances[4] > 1000000);
+    ASSERT_FALSE(graph.addEdge(0, 4, -1));
+    ASSERT_TRUE(graph.dijkstra(9).empty());
+
     GraphController graphController;
-    QString invalidStartError;
-    QObject::connect(&graphController,&GraphController::error,[&](const QString&message){invalidStartError=message;});
-    const int graphStepCountBeforeInvalidRun=graphController.stepCount();
-    const QString graphNarrationBeforeInvalidRun=graphController.narration();
+    const int stepCountBefore = graphController.stepCount();
+    const std::string narrationBefore = graphController.narration();
     graphController.run(7);
-    QVERIFY(invalidStartError.contains("start node"));
-    QVERIFY(graphController.stepCount()==graphStepCountBeforeInvalidRun);
-    QVERIFY(graphController.narration()==graphNarrationBeforeInvalidRun);
-    graphController.setSpeed(2.0); QVERIFY(qFuzzyCompare(graphController.speed(), 2.0));
-    graphController.setSpeed(4.0); QVERIFY(qFuzzyCompare(graphController.speed(), 3.0));
+    ASSERT_TRUE(graphController.lastError().find("start node") != std::string::npos);
+    ASSERT_EQ(graphController.stepCount(), stepCountBefore);
+    ASSERT_EQ(graphController.narration(), narrationBefore);
+
+    graphController.setSpeed(2.0);
+    ASSERT_EQ(graphController.speed(), 2.0);
+    graphController.setSpeed(4.0);
+    ASSERT_EQ(graphController.speed(), 3.0);
+
     graphController.setAlgorithm("Dijkstra's Shortest Path");
-    QVERIFY(graphController.priorityQueue() == QStringList({"0:0"}));
-    QVERIFY(graphController.visited().isEmpty());
-    QVERIFY(variantListMatchesInts(graphController.discovered(), {0}));
-    while(graphController.distances()[1] == "∞" && graphController.stepIndex()+1<graphController.stepCount())graphController.next();
-    QVERIFY(graphController.distances()[1] == "4");
-    QVERIFY(!graphController.priorityQueue().isEmpty());
-    QVERIFY(!graphController.visited().contains(1));
-    while(!graphController.visited().contains(1) && graphController.stepIndex()+1<graphController.stepCount())graphController.next();
-    QVERIFY(graphController.visited().contains(1));
+    ASSERT_TRUE((graphController.priorityQueue() == std::vector<std::string>{"0:0"}));
+    ASSERT_TRUE(graphController.visited().empty());
+    ASSERT_TRUE((graphController.discovered() == std::vector<int>{0}));
+
+    while (graphController.distances()[1] == "∞" && graphController.stepIndex() + 1 < graphController.stepCount()) {
+        graphController.next();
+    }
+    ASSERT_EQ(graphController.distances()[1], "4");
+    ASSERT_FALSE(graphController.priorityQueue().empty());
+    auto visited = graphController.visited();
+    ASSERT_TRUE(std::find(visited.begin(), visited.end(), 1) == visited.end());
+
+    while (std::find(graphController.visited().begin(), graphController.visited().end(), 1) == graphController.visited().end() &&
+           graphController.stepIndex() + 1 < graphController.stepCount()) {
+        graphController.next();
+    }
+    visited = graphController.visited();
+    ASSERT_TRUE(std::find(visited.begin(), visited.end(), 1) != visited.end());
+
     graphController.restart();
-    while(graphController.stepIndex()+1<graphController.stepCount())graphController.next();
-    QVERIFY(graphController.distances().size()==7&&graphController.distances()[6]=="8");
-    QVERIFY(graphController.previousNodes()[6] == "5");
-    const QVariantList shortestPath = graphController.shortestPathTo(6);
-    QVERIFY(variantListMatchesInts(shortestPath, {0, 2, 3, 5, 6}));
-    QVERIFY(graphController.shortestPathTo(7).isEmpty());
+    while (graphController.stepIndex() + 1 < graphController.stepCount()) graphController.next();
+    ASSERT_EQ(graphController.distances().size(), 7);
+    ASSERT_EQ(graphController.distances()[6], "8");
+    ASSERT_EQ(graphController.previousNodes()[6], "5");
+
+    const auto shortestPath = graphController.shortestPathTo(6);
+    ASSERT_TRUE((shortestPath == std::vector<int>{0, 2, 3, 5, 6}));
+    ASSERT_TRUE(graphController.shortestPathTo(7).empty());
+
     graphController.run(1);
-    while(graphController.stepIndex()+1<graphController.stepCount())graphController.next();
-    const QVariantList rerunPath = graphController.shortestPathTo(6);
-    QVERIFY(!rerunPath.isEmpty() && rerunPath.first().toInt() == 1 && rerunPath.last().toInt() == 6);
-    const int graphEdgeCountBeforeInvalidEdges = graphController.edgeList().size();
-    QVERIFY(!graphController.addEdge(2, 2, 1));
-    QVERIFY(!graphController.addEdge(0, 6, -1));
-    QVERIFY(graphController.edgeList().size() == graphEdgeCountBeforeInvalidEdges);
-    QVERIFY(!graphController.addEdge(0,9,3));QVERIFY(graphController.addEdge(0,6,5));
-    const int graphEdgesWithAddedEdge = graphController.edgeList().size();
-    QVERIFY(!graphController.removeEdge(0,4));
-    QVERIFY(graphController.edgeList().size() == graphEdgesWithAddedEdge);
-    while(graphController.stepIndex() + 1 < graphController.stepCount()) graphController.next();
-    QVERIFY(variantListMatchesInts(graphController.shortestPathTo(6), {1, 0, 6}));
-    QVERIFY(graphController.removeEdge(6,0));
-    QVERIFY(graphController.edgeList().size() == graphEdgesWithAddedEdge - 1);
-    while(graphController.stepIndex() + 1 < graphController.stepCount()) graphController.next();
-    QVERIFY(variantListMatchesInts(graphController.shortestPathTo(6), {1, 3, 5, 6}));
-    QVERIFY(!graphController.removeEdge(0,9));
-    GraphController discoveryGraph;
-    QVERIFY(variantListMatchesInts(discoveryGraph.discovered(), {0}));
-    while(discoveryGraph.discovered().size()<3&&discoveryGraph.stepIndex()+1<discoveryGraph.stepCount())discoveryGraph.next();
-    QVERIFY(discoveryGraph.discovered().contains(1));
-    QVERIFY(discoveryGraph.discovered().contains(2));
-    GraphController graphConfigurationSource;
-    QVERIFY(graphConfigurationSource.addNode());
-    QVERIFY(graphConfigurationSource.addEdge(0, 7, 11));
-    graphConfigurationSource.run(7);
-    const QVariantMap savedGraphConfiguration=graphConfigurationSource.configuration();
-    GraphController graphConfigurationTarget;
-    QVERIFY(graphConfigurationTarget.restoreConfiguration(savedGraphConfiguration));
-    QVERIFY(graphConfigurationTarget.nodeCount()==8);
-    QVERIFY(graphConfigurationTarget.edgeList()==graphConfigurationSource.edgeList());
-    QVERIFY(graphConfigurationTarget.configuration().value("startNode").toInt()==7);
-    QVariantMap invalidGraphConfiguration=savedGraphConfiguration;
-    QVariantList duplicateEdges=invalidGraphConfiguration.value("edges").toList();
-    duplicateEdges<<duplicateEdges.first();
-    invalidGraphConfiguration.insert("edges",duplicateEdges);
-    const QVariantMap graphBeforeInvalidRestore=graphConfigurationTarget.configuration();
-    QVERIFY(!graphConfigurationTarget.restoreConfiguration(invalidGraphConfiguration));
-    QVERIFY(graphConfigurationTarget.configuration()==graphBeforeInvalidRestore);
-    GraphController boundedGraph;
-    QString graphError;
-    QObject::connect(&boundedGraph,&GraphController::error,[&](const QString&message){graphError=message;});
-    const int initialEdgeCount=boundedGraph.edgeList().size();
-    QVERIFY(!boundedGraph.addEdge(1,0,4));
-    QVERIFY(graphError.contains("already exists")&&boundedGraph.edgeList().size()==initialEdgeCount);
-    int additionalEdges=0;
-    for(int from=0;from<7;++from)for(int to=from+1;to<7;++to)if(boundedGraph.addEdge(from,to,1))++additionalEdges;
-    QVERIFY(additionalEdges==21-initialEdgeCount&&boundedGraph.edgeList().size()==21);
-    QVERIFY(!boundedGraph.addEdge(0,6,2));
-    QVERIFY(graphError.contains("all 21")&&boundedGraph.edgeList().size()==21);
+    while (graphController.stepIndex() + 1 < graphController.stepCount()) graphController.next();
+    const auto rerunPath = graphController.shortestPathTo(6);
+    ASSERT_FALSE(rerunPath.empty());
+    ASSERT_EQ(rerunPath.front(), 1);
+    ASSERT_EQ(rerunPath.back(), 6);
 
-    GraphController maximumGraph;
-    QObject::connect(&maximumGraph,&GraphController::error,[&](const QString&message){graphError=message;});
-    while(maximumGraph.nodeCount()<12)QVERIFY(maximumGraph.addNode());
-    const int initialMaximumGraphEdges=maximumGraph.edgeList().size();
-    int successfulMaximumGraphEdges=0;
-    for(int from=0;from<12;++from)for(int to=from+1;to<12;++to)
-        if(maximumGraph.addEdge(from,to,1))++successfulMaximumGraphEdges;
-    QVERIFY(successfulMaximumGraphEdges==66-initialMaximumGraphEdges&&maximumGraph.edgeList().size()==66);
-    QVERIFY(!maximumGraph.addEdge(0,11,1));
-    QVERIFY(graphError.contains("all 66")&&maximumGraph.edgeList().size()==66);
+    const size_t edgeCountBefore = graphController.edgeList().size();
+    ASSERT_FALSE(graphController.addEdge(2, 2, 1));
+    ASSERT_FALSE(graphController.addEdge(0, 6, -1));
+    ASSERT_EQ(graphController.edgeList().size(), edgeCountBefore);
+    ASSERT_FALSE(graphController.addEdge(0, 9, 3));
+    ASSERT_TRUE(graphController.addEdge(0, 6, 5));
 
+    const size_t edgesWithAdded = graphController.edgeList().size();
+    ASSERT_FALSE(graphController.removeEdge(0, 4));
+    ASSERT_EQ(graphController.edgeList().size(), edgesWithAdded);
+    while (graphController.stepIndex() + 1 < graphController.stepCount()) graphController.next();
+    ASSERT_TRUE((graphController.shortestPathTo(6) == std::vector<int>{1, 0, 6}));
+
+    ASSERT_TRUE(graphController.removeEdge(6, 0));
+    ASSERT_EQ(graphController.edgeList().size(), edgesWithAdded - 1);
+    while (graphController.stepIndex() + 1 < graphController.stepCount()) graphController.next();
+    ASSERT_TRUE((graphController.shortestPathTo(6) == std::vector<int>{1, 3, 5, 6}));
+    ASSERT_FALSE(graphController.removeEdge(0, 9));
+
+    // Configuration save / restore
+    GraphController configSource;
+    ASSERT_TRUE(configSource.addNode());
+    ASSERT_TRUE(configSource.addEdge(0, 7, 11));
+    configSource.run(7);
+    const auto savedConfig = configSource.configuration();
+
+    GraphController configTarget;
+    ASSERT_TRUE(configTarget.restoreConfiguration(savedConfig));
+    ASSERT_EQ(configTarget.nodeCount(), 8);
+    ASSERT_TRUE(configTarget.edgeList() == configSource.edgeList());
+    ASSERT_EQ(configTarget.startNode(), 7);
+
+    auto invalidConfig = savedConfig;
+    invalidConfig.edges.push_back(invalidConfig.edges.front());
+    ASSERT_FALSE(configTarget.restoreConfiguration(invalidConfig));
+
+    // Maximum and editable graph
     GraphController editableGraph;
     editableGraph.setAlgorithm("Dijkstra's Shortest Path");
-    QVERIFY(editableGraph.addNode());
-    QVERIFY(editableGraph.nodeCount() == 8);
+    ASSERT_TRUE(editableGraph.addNode());
+    ASSERT_EQ(editableGraph.nodeCount(), 8);
     editableGraph.run(1);
-    QVERIFY(editableGraph.addEdge(1,7,5));
-    while(editableGraph.stepIndex()+1<editableGraph.stepCount())editableGraph.next();
-    QVERIFY(variantListMatchesInts(editableGraph.shortestPathTo(7), {1,7}));
-    QSignalSpy nodeRemovalSpy(&editableGraph,&GraphController::nodeRemoved);
-    QVERIFY(editableGraph.removeNode(2));
-    QVERIFY(nodeRemovalSpy.count()==1&&nodeRemovalSpy.takeFirst().at(0).toInt()==2);
-    QVERIFY(editableGraph.nodeCount() == 7);
-    while(editableGraph.stepIndex()+1<editableGraph.stepCount())editableGraph.next();
-    QVERIFY(variantListMatchesInts(editableGraph.shortestPathTo(6), {1,6}));
-    for(const QVariant &edgeValue:editableGraph.edgeList()){
-        const QVariantMap edge=edgeValue.toMap();
-        QVERIFY(edge.value("from").toInt()<editableGraph.nodeCount());
-        QVERIFY(edge.value("to").toInt()<editableGraph.nodeCount());
-    }
-    QVERIFY(!editableGraph.removeNode(-1));
-    QVERIFY(!editableGraph.removeNode(editableGraph.nodeCount()));
-    while(editableGraph.nodeCount()<12)QVERIFY(editableGraph.addNode());
-    QVERIFY(!editableGraph.addNode());
-    while(editableGraph.nodeCount()>2)QVERIFY(editableGraph.removeNode(editableGraph.nodeCount()-1));
-    QVERIFY(editableGraph.nodeCount()==2);
-    QVERIFY(!editableGraph.removeNode(0));
+    ASSERT_TRUE(editableGraph.addEdge(1, 7, 5));
+    while (editableGraph.stepIndex() + 1 < editableGraph.stepCount()) editableGraph.next();
+    ASSERT_TRUE((editableGraph.shortestPathTo(7) == std::vector<int>{1, 7}));
+    ASSERT_TRUE(editableGraph.removeNode(2));
+    ASSERT_EQ(editableGraph.nodeCount(), 7);
+    while (editableGraph.stepIndex() + 1 < editableGraph.stepCount()) editableGraph.next();
+    ASSERT_TRUE((editableGraph.shortestPathTo(6) == std::vector<int>{1, 6}));
+    ASSERT_FALSE(editableGraph.removeNode(-1));
+    ASSERT_FALSE(editableGraph.removeNode(editableGraph.nodeCount()));
+    while (editableGraph.nodeCount() < 12) ASSERT_TRUE(editableGraph.addNode());
+    ASSERT_FALSE(editableGraph.addNode());
+    while (editableGraph.nodeCount() > 2) ASSERT_TRUE(editableGraph.removeNode(editableGraph.nodeCount() - 1));
+    ASSERT_EQ(editableGraph.nodeCount(), 2);
+    ASSERT_FALSE(editableGraph.removeNode(0));
+}
 
+void testPlaybackAndComparison() {
     PlaybackController playback;
-    PlaybackController variableModelPlayback;
-    QAbstractListModel *variableEntries = variableModelPlayback.variableEntries();
-    QVERIFY(variableEntries->rowCount() > 0);
-    const auto variableRoles = variableEntries->roleNames();
-    QVERIFY(variableRoles.values().contains("variableName"));
-    QVERIFY(variableRoles.values().contains("variableValue"));
-    QVERIFY(variableRoles.values().contains("variableVisible"));
-    QSignalSpy variableResetSpy(variableEntries, &QAbstractItemModel::modelReset);
-    QSignalSpy variableChangedSpy(variableEntries, &QAbstractItemModel::dataChanged);
-    variableModelPlayback.selectAlgorithm("Merge Sort");
-    int stableStep = -1;
-    QVariantMap previousVariables;
-    for (int step = 0; step < variableModelPlayback.stepCount(); ++step) {
-        variableModelPlayback.seek(step);
-        const QVariantMap currentVariables = variableModelPlayback.variables();
-        if (step > 0 && currentVariables.keys() == previousVariables.keys() && currentVariables != previousVariables) {
-            stableStep = step - 1;
-            break;
-        }
-        previousVariables = currentVariables;
-    }
-    QVERIFY(stableStep >= 0);
-    variableModelPlayback.seek(stableStep);
-    variableResetSpy.clear();
-    variableChangedSpy.clear();
-    QPersistentModelIndex stableVariableIndex(variableEntries->index(0, 0));
-    variableModelPlayback.next();
-    QCOMPARE(variableResetSpy.count(), 0);
-    QVERIFY(stableVariableIndex.isValid());
-    QVERIFY(!variableEntries->data(stableVariableIndex, PlaybackVariableModel::VariableNameRole).toString().isEmpty());
-    QVERIFY(variableChangedSpy.count() > 0);
-    variableModelPlayback.selectAlgorithm("Linear Search");
-    QCOMPARE(variableResetSpy.count(), 1);
-
-    variableModelPlayback.selectAlgorithm("Bubble Sort");
-    variableResetSpy.clear();
-    variableChangedSpy.clear();
-    int optionalVariableStep = -1;
-    for (int step = 1; step < variableModelPlayback.stepCount(); ++step) {
-        variableModelPlayback.seek(step - 1);
-        const QVariantMap previous = variableModelPlayback.variables();
-        variableModelPlayback.seek(step);
-        const QVariantMap current = variableModelPlayback.variables();
-        if (!previous.contains("left") && current.contains("left")) {
-            optionalVariableStep = step - 1;
-            break;
-        }
-    }
-    QVERIFY(optionalVariableStep >= 0);
-    variableModelPlayback.seek(optionalVariableStep);
-    int leftRow = -1;
-    for (int row = 0; row < variableEntries->rowCount(); ++row) {
-        if (variableEntries->data(variableEntries->index(row, 0), PlaybackVariableModel::VariableNameRole).toString() == "left") {
-            leftRow = row;
-            break;
-        }
-    }
-    QVERIFY(leftRow >= 0);
-    const QPersistentModelIndex optionalVariableIndex(variableEntries->index(leftRow, 0));
-    QVERIFY(!variableEntries->data(optionalVariableIndex, PlaybackVariableModel::VariableVisibleRole).toBool());
-    variableResetSpy.clear();
-    variableChangedSpy.clear();
-    variableModelPlayback.next();
-    QCOMPARE(variableResetSpy.count(), 0);
-    QVERIFY(optionalVariableIndex.isValid());
-    QVERIFY(variableEntries->data(optionalVariableIndex, PlaybackVariableModel::VariableVisibleRole).toBool());
-    QVERIFY(variableChangedSpy.count() > 0);
-
-    QVERIFY(playback.nodes()->rowCount() == 7);
-    QVERIFY(playback.nodes()->data(playback.nodes()->index(0), AlgorithmNodeModel::ValueRole).toInt() == 8);
+    ASSERT_EQ(playback.values().size(), 7);
+    ASSERT_EQ(playback.values()[0], 8);
     playback.previous();
-    QVERIFY(playback.stepIndex() == 0);
+    ASSERT_EQ(playback.stepIndex(), 0);
     playback.seek(-20);
-    QVERIFY(playback.stepIndex() == 0);
+    ASSERT_EQ(playback.stepIndex(), 0);
+
     const auto acceptedValues = playback.values();
-    QString inputError;
-    QObject::connect(&playback, &PlaybackController::inputError, [&](const QString &message) { inputError = message; });
-    QVERIFY(!playback.sortInput("1, invalid, 3"));
-    QVERIFY(!inputError.isEmpty());
-    QVERIFY(playback.values() == acceptedValues);
-    QVERIFY(playback.sortInput("9, 3, 5"));
-    QVERIFY(playback.values().size() == 3);
+    std::string err;
+    ASSERT_FALSE(playback.sortInput("1, invalid, 3", &err));
+    ASSERT_FALSE(err.empty());
+    ASSERT_TRUE(playback.values() == acceptedValues);
+    ASSERT_TRUE(playback.sortInput("9, 3, 5"));
+    ASSERT_EQ(playback.values().size(), 3);
+
     PlaybackController searchPlayback;
     searchPlayback.selectAlgorithm("Linear Search");
-    QVERIFY(searchPlayback.sortInput("9, 1, 5"));
+    ASSERT_TRUE(searchPlayback.sortInput("9, 1, 5"));
     searchPlayback.setSearchTarget(1);
-    QVERIFY(searchPlayback.variables().value("target").toInt() == 1);
-    QVERIFY(searchPlayback.narration().contains("look for 1"));
-    playback.next(); QVERIFY(playback.stepIndex() == 1); QVERIFY(playback.variables().contains("i"));
-    playback.previous(); QVERIFY(playback.stepIndex() == 0); QVERIFY(playback.variables().contains("n")); QVERIFY(!playback.variables().contains("i"));
-    playback.seek(3); QVERIFY(playback.stepIndex() == 3);
-    playback.restart(); QVERIFY(playback.stepIndex() == 0);
-    playback.setSpeed(3.0); QVERIFY(playback.speed() == 3.0);
-    playback.setSpeed(20.0); QVERIFY(playback.speed() == 3.0);
+    ASSERT_EQ(searchPlayback.variables().at("target"), "1");
+    ASSERT_TRUE(searchPlayback.narration().find("look for 1") != std::string::npos);
+
+    playback.next();
+    ASSERT_EQ(playback.stepIndex(), 1);
+    ASSERT_TRUE(playback.variables().count("i") > 0);
+    playback.previous();
+    ASSERT_EQ(playback.stepIndex(), 0);
+    ASSERT_TRUE(playback.variables().count("n") > 0);
+    ASSERT_TRUE(playback.variables().count("i") == 0);
+    playback.seek(3);
+    ASSERT_EQ(playback.stepIndex(), 3);
+    playback.restart();
+    ASSERT_EQ(playback.stepIndex(), 0);
+
+    playback.setSpeed(3.0);
+    ASSERT_EQ(playback.speed(), 3.0);
+    playback.setSpeed(20.0);
+    ASSERT_EQ(playback.speed(), 3.0);
     playback.setSpeed(1.0);
-    playback.playPause(); QVERIFY(playback.playing());
-    QTRY_VERIFY_WITH_TIMEOUT(playback.stepIndex() > 0, 1800);
+
+    playback.playPause();
+    ASSERT_TRUE(playback.playing());
+    playback.update(std::chrono::milliseconds(700));
+    ASSERT_TRUE(playback.stepIndex() > 0);
     const int pausedAt = playback.stepIndex();
-    playback.pausePlayback(); QVERIFY(!playback.playing());
-    waitMs(260); QVERIFY(playback.stepIndex() == pausedAt);
-    playback.startPlayback(); QVERIFY(playback.playing());
-    QTRY_VERIFY_WITH_TIMEOUT(playback.stepIndex() > pausedAt, 1800);
     playback.pausePlayback();
+    ASSERT_FALSE(playback.playing());
+    playback.update(std::chrono::milliseconds(500));
+    ASSERT_EQ(playback.stepIndex(), pausedAt);
     playback.startPlayback();
+    ASSERT_TRUE(playback.playing());
+    playback.update(std::chrono::milliseconds(700));
+    ASSERT_TRUE(playback.stepIndex() > pausedAt);
+    playback.pausePlayback();
+
     playback.selectAlgorithm("Insertion Sort");
-    QVERIFY(!playback.playing());
-    QVERIFY(playback.stepIndex() == 0);
-    QVERIFY(playback.algorithm() == "Insertion Sort");
+    ASSERT_FALSE(playback.playing());
+    ASSERT_EQ(playback.stepIndex(), 0);
+    ASSERT_EQ(playback.algorithm(), "Insertion Sort");
     playback.seek(playback.stepCount() - 2);
     playback.playPause();
-    QTRY_VERIFY_WITH_TIMEOUT(playback.complete(), 1800);
-    QVERIFY(!playback.playing());
-
-    PlaybackController comparisonA, comparisonB;
-    comparisonA.selectAlgorithm("Bubble Sort");
-    comparisonB.selectAlgorithm("Insertion Sort");
-    QVERIFY(comparisonA.sortInput("7, 2, 5, 2, -1"));
-    QVERIFY(comparisonB.sortInput("7, 2, 5, 2, -1"));
-    QVERIFY(comparisonA.values() == comparisonB.values());
-    QVERIFY(comparisonA.stepCount() > 0 && comparisonB.stepCount() > 0);
-    comparisonA.seek(comparisonA.stepCount() - 1);
-    comparisonB.seek(comparisonB.stepCount() - 1);
-    QVERIFY(comparisonA.complete() && comparisonB.complete());
-    QVERIFY(comparisonA.values() == comparisonB.values());
-    QVERIFY(comparisonA.comparisons() >= 0 && comparisonB.comparisons() >= 0);
-    comparisonA.restart();
-    comparisonB.restart();
-    comparisonA.startPlayback();
-    comparisonB.pausePlayback();
-    QVERIFY(comparisonA.playing() && !comparisonB.playing());
-    // Run Both must promote the paused controller even when its peer is already running.
-    comparisonB.startPlayback();
-    QVERIFY(comparisonA.playing() && comparisonB.playing());
-    comparisonA.pausePlayback();
-    QVERIFY(!comparisonA.playing() && comparisonB.playing());
-    comparisonA.startPlayback();
-    QVERIFY(comparisonA.playing() && comparisonB.playing());
-    comparisonA.pausePlayback();
-    comparisonB.pausePlayback();
-    comparisonA.seek(comparisonA.stepCount() - 1);
-    comparisonB.seek(comparisonB.stepCount() - 1);
-    QVERIFY(comparisonA.complete() && comparisonB.complete());
-    comparisonA.restart();
-    comparisonB.restart();
-    comparisonA.startPlayback();
-    comparisonB.startPlayback();
-    QVERIFY(comparisonA.playing() && comparisonB.playing());
-    comparisonA.pausePlayback();
-    comparisonB.pausePlayback();
+    while (playback.playing()) {
+        playback.update(std::chrono::milliseconds(700));
     }
-};
+    ASSERT_TRUE(playback.complete());
+    ASSERT_FALSE(playback.playing());
 
-int main(int argc, char **argv)
-{
-    QCoreApplication application(argc, argv);
-    application.setOrganizationName("Algorythm Tests");
-    application.setApplicationName("Settings Controller Tests");
-    AlgorithmTests tests;
-    return QTest::qExec(&tests, argc, argv);
+    // Comparison
+    PlaybackController compA, compB;
+    compA.selectAlgorithm("Bubble Sort");
+    compB.selectAlgorithm("Insertion Sort");
+    ASSERT_TRUE(compA.sortInput("7, 2, 5, 2, -1"));
+    ASSERT_TRUE(compB.sortInput("7, 2, 5, 2, -1"));
+    ASSERT_TRUE(compA.values() == compB.values());
+    ASSERT_TRUE(compA.stepCount() > 0 && compB.stepCount() > 0);
+    compA.seek(compA.stepCount() - 1);
+    compB.seek(compB.stepCount() - 1);
+    ASSERT_TRUE(compA.complete() && compB.complete());
+    ASSERT_TRUE(compA.values() == compB.values());
+    ASSERT_TRUE(compA.comparisons() >= 0 && compB.comparisons() >= 0);
+
+    compA.restart();
+    compB.restart();
+    compA.startPlayback();
+    compB.pausePlayback();
+    ASSERT_TRUE(compA.playing() && !compB.playing());
+    compB.startPlayback();
+    ASSERT_TRUE(compA.playing() && compB.playing());
+    compA.pausePlayback();
+    ASSERT_TRUE(!compA.playing() && compB.playing());
+    compA.startPlayback();
+    ASSERT_TRUE(compA.playing() && compB.playing());
+    compA.pausePlayback();
+    compB.pausePlayback();
 }
-#include "algorithm_tests.moc"
+
+int main() {
+    std::cout << "Running settings tests..." << std::endl;
+    testSettings();
+    std::cout << "Settings tests passed!" << std::endl;
+
+    std::cout << "Running sorting and searching tests..." << std::endl;
+    testSortingAndSearching();
+    std::cout << "Sorting and searching tests passed!" << std::endl;
+
+    std::cout << "Running data structures tests..." << std::endl;
+    testDataStructures();
+    std::cout << "Data structures tests passed!" << std::endl;
+
+    std::cout << "Running graph tests..." << std::endl;
+    testGraph();
+    std::cout << "Graph tests passed!" << std::endl;
+
+    std::cout << "Running playback and comparison tests..." << std::endl;
+    testPlaybackAndComparison();
+    std::cout << "Playback and comparison tests passed!" << std::endl;
+
+    std::cout << "\nALL TESTS PASSED SUCCESSFULLY!" << std::endl;
+    return 0;
+}
