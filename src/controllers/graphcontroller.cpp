@@ -5,6 +5,16 @@
 #include <queue>
 #include <utility>
 
+std::string GraphController::algorithm() const { return m_algorithm; }
+int GraphController::stepIndex() const { return m_index; }
+int GraphController::stepCount() const { return static_cast<int>(m_steps.size()); }
+bool GraphController::playing() const { return m_playing; }
+double GraphController::speed() const { return m_speed; }
+const std::vector<GraphEdge> &GraphController::edgeList() const { return m_edges; }
+int GraphController::nodeCount() const { return m_nodeCount; }
+int GraphController::startNode() const { return m_startNode; }
+std::string GraphController::lastError() const { return m_lastError; }
+
 GraphController::GraphController()
 {
     m_edges = {{0,1,4},{0,2,2},{1,3,5},{2,3,1},{2,4,7},{3,5,2},{4,5,1},{5,6,3}};

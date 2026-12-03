@@ -35,7 +35,7 @@ class GraphController {
 public:
     explicit GraphController();
 
-    std::string algorithm() const { return m_algorithm; }
+    std::string algorithm() const;
     void setAlgorithm(const std::string &a);
 
     const std::vector<int>& visited() const;
@@ -44,18 +44,18 @@ public:
     int edgeTo() const;
     std::string narration() const;
     int edgesExamined() const;
-    int stepIndex() const { return m_index; }
-    int stepCount() const { return static_cast<int>(m_steps.size()); }
-    bool playing() const { return m_playing; }
-    double speed() const { return m_speed; }
+    int stepIndex() const;
+    int stepCount() const;
+    bool playing() const;
+    double speed() const;
     void setSpeed(double speed);
 
     std::vector<std::string> distances() const;
     std::vector<std::string> previousNodes() const;
     const std::vector<std::string>& priorityQueue() const;
-    const std::vector<GraphEdge>& edgeList() const { return m_edges; }
-    int nodeCount() const { return m_nodeCount; }
-    int startNode() const { return m_startNode; }
+    const std::vector<GraphEdge>& edgeList() const;
+    int nodeCount() const;
+    int startNode() const;
 
     void run(int start);
     void next();
@@ -76,7 +76,7 @@ public:
     bool update(std::chrono::milliseconds elapsed);
     const GraphStep& current() const;
 
-    std::string lastError() const { return m_lastError; }
+    std::string lastError() const;
 
 private:
     std::vector<GraphEdge> m_edges;

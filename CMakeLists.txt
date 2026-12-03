@@ -19,7 +19,9 @@ FetchContent_MakeAvailable(ftxui)
 add_library(algorythm_core STATIC
     src/algorithms/sortingalgorithms.cpp
     src/algorithms/searchalgorithms.cpp
+    src/datastructures/structures.cpp
     src/engine/playbackcontroller.cpp
+    src/controllers/settingscontroller.cpp
     src/controllers/structurecontroller.cpp
     src/controllers/graphcontroller.cpp
 )

@@ -9,17 +9,17 @@ class StructureController {
 public:
     StructureController();
 
-    std::string kind() const { return m_kind; }
+    std::string kind() const;
     void setKind(const std::string &k);
     std::vector<int> values() const;
     std::vector<TreeVisualNode> treeNodes() const;
-    std::string status() const { return m_status; }
+    std::string status() const;
     int size() const;
-    int traversalValue() const { return m_traversalIndex >= 0 && m_traversalIndex < static_cast<int>(m_traversal.size()) ? m_traversal[m_traversalIndex] : -1; }
-    int traversalIndex() const { return m_traversalIndex; }
-    int traversalCount() const { return static_cast<int>(m_traversal.size()); }
-    const std::vector<int>& traversal() const { return m_traversal; }
-    std::string traversalOrder() const { return m_traversalOrder; }
+    int traversalValue() const;
+    int traversalIndex() const;
+    int traversalCount() const;
+    const std::vector<int>& traversal() const;
+    std::string traversalOrder() const;
 
     void reset();
     void insert(int value, int position = 0);
@@ -30,9 +30,9 @@ public:
     void previousTraversalStep();
     void restartTraversal();
 
-    bool isTraversing() const { return m_traversing; }
-    void pauseTraversal() { m_traversing = false; }
-    void resumeTraversal() { if (m_traversalIndex + 1 < static_cast<int>(m_traversal.size())) m_traversing = true; }
+    bool isTraversing() const;
+    void pauseTraversal();
+    void resumeTraversal();
     bool update(std::chrono::milliseconds elapsed);
 
 private:

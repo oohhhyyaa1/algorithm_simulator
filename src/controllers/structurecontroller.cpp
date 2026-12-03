@@ -2,6 +2,24 @@
 #include <algorithm>
 #include <sstream>
 
+std::string StructureController::kind() const { return m_kind; }
+std::string StructureController::status() const { return m_status; }
+int StructureController::traversalValue() const
+{
+    return m_traversalIndex >= 0 && m_traversalIndex < static_cast<int>(m_traversal.size())
+        ? m_traversal[m_traversalIndex] : -1;
+}
+int StructureController::traversalIndex() const { return m_traversalIndex; }
+int StructureController::traversalCount() const { return static_cast<int>(m_traversal.size()); }
+const std::vector<int> &StructureController::traversal() const { return m_traversal; }
+std::string StructureController::traversalOrder() const { return m_traversalOrder; }
+bool StructureController::isTraversing() const { return m_traversing; }
+void StructureController::pauseTraversal() { m_traversing = false; }
+void StructureController::resumeTraversal()
+{
+    if (m_traversalIndex + 1 < static_cast<int>(m_traversal.size())) m_traversing = true;
+}
+
 StructureController::StructureController()
 {
     m_list.insertEnd(8);

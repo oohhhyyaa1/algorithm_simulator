@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cmath>
 #include <algorithm>
+#include <chrono>
 
 using namespace ftxui;
 
@@ -205,9 +206,7 @@ int main() {
         "  7.  Exit Algorythm                                                         "
     };
 
-    auto mainMenu = Menu(&menuEntries, &menuSelected, HighContrastMenuOption());
-
-    auto btnOpenMenu = Button("Open Selected Studio", [&] {
+    auto openSelectedStudio = [&] {
         if (menuSelected == 0) currentTab = 1;
         else if (menuSelected == 1) currentTab = 2;
         else if (menuSelected == 2) currentTab = 3;
@@ -215,7 +214,36 @@ int main() {
         else if (menuSelected == 4) currentTab = 5;
         else if (menuSelected == 5) currentTab = 6;
         else if (menuSelected == 6) screen.ExitLoopClosure()();
-    }, StyledButton(true));
+    };
+
+    MenuOption mainMenuOption = HighContrastMenuOption();
+    mainMenuOption.on_enter = openSelectedStudio;
+    int lastMenuClickX = -1;
+    int lastMenuClickY = -1;
+    auto lastMenuClickTime = std::chrono::steady_clock::time_point{};
+    auto mainMenu = CatchEvent(
+        Menu(&menuEntries, &menuSelected, mainMenuOption),
+        [&](Event event) {
+            if (!event.is_mouse() || event.mouse().button != Mouse::Left ||
+                event.mouse().motion != Mouse::Released) {
+                return false;
+            }
+
+            const auto now = std::chrono::steady_clock::now();
+            const bool doubleClick = event.mouse().x == lastMenuClickX &&
+                event.mouse().y == lastMenuClickY &&
+                now - lastMenuClickTime < std::chrono::milliseconds(500);
+            lastMenuClickX = event.mouse().x;
+            lastMenuClickY = event.mouse().y;
+            lastMenuClickTime = now;
+            if (doubleClick) {
+                openSelectedStudio();
+                return true;
+            }
+            return false;
+        });
+
+    auto btnOpenMenu = Button("Open Selected Studio", openSelectedStudio, StyledButton(true));
 
     auto mainContainer = Container::Vertical({
         mainMenu,
@@ -292,7 +320,7 @@ int main() {
         sortPlayback.sortInput(sortInputText, &sortError);
     }, StyledButton());
 
-    auto btnSortConfigToggle = Button("⚙ Config", [&] { sortShowConfig = !sortShowConfig; }, StyledButton());
+    auto btnSortConfigToggle = Button("Config", [&] { sortShowConfig = !sortShowConfig; }, StyledButton());
     auto btnSortRestart = Button("⏮ Restart", [&] { sortPlayback.restart(); }, StyledButton());
     auto btnSortPrev = Button("◀ Prev", [&] { sortPlayback.previous(); }, StyledButton());
     auto btnSortPlayPause = Button("▶/⏸ Play", [&] { sortPlayback.playPause(); }, StyledButton(true));
@@ -449,7 +477,7 @@ int main() {
         }
     }, StyledButton());
 
-    auto btnSearchConfigToggle = Button("⚙ Config", [&] { searchShowConfig = !searchShowConfig; }, StyledButton());
+    auto btnSearchConfigToggle = Button("Config", [&] { searchShowConfig = !searchShowConfig; }, StyledButton());
     auto btnSearchRestart = Button("⏮ Restart", [&] { searchPlayback.restart(); }, StyledButton());
     auto btnSearchPrev = Button("◀ Prev", [&] { searchPlayback.previous(); }, StyledButton());
     auto btnSearchPlayPause = Button("▶/⏸ Play", [&] { searchPlayback.playPause(); }, StyledButton(true));
@@ -583,7 +611,7 @@ int main() {
         structureCtrl.remove(p);
     }, StyledButton());
 
-    auto btnStructSearch = Button("🔍 Search", [&] {
+    auto btnStructSearch = Button("Search", [&] {
         int v = 0;
         try { v = std::stoi(structValueText); } catch (...) { return; }
         structureCtrl.search(v);
@@ -794,7 +822,7 @@ int main() {
     auto btnGraphAddNode = Button("+ Node", [&] { graphCtrl.addNode(&graphStatusMsg); }, StyledButton());
     auto btnGraphRemoveNode = Button("- Node", [&] { graphCtrl.removeNode(graphCtrl.nodeCount() - 1, &graphStatusMsg); }, StyledButton());
 
-    auto btnGraphConfigToggle = Button("⚙ Editor", [&] { graphShowConfig = !graphShowConfig; }, StyledButton());
+    auto btnGraphConfigToggle = Button("Editor", [&] { graphShowConfig = !graphShowConfig; }, StyledButton());
     auto btnGraphRestart = Button("⏮ Restart", [&] { graphCtrl.restart(); }, StyledButton());
     auto btnGraphPrev = Button("◀ Prev", [&] { graphCtrl.previous(); }, StyledButton());
     auto btnGraphPlayPause = Button("▶/⏸ Play", [&] { graphCtrl.playPause(); }, StyledButton(true));

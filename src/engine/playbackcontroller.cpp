@@ -26,6 +26,14 @@ PlaybackController::PlaybackController()
     sortInput("8, 3, 6, 1, 9, 4, 2");
 }
 
+int PlaybackController::stepIndex() const { return m_index; }
+int PlaybackController::stepCount() const { return static_cast<int>(m_steps.size()); }
+bool PlaybackController::playing() const { return m_playing; }
+double PlaybackController::speed() const { return m_speed; }
+std::string PlaybackController::algorithm() const { return m_algorithm; }
+int PlaybackController::searchTarget() const { return m_searchTarget; }
+const std::vector<ExecutionStep> &PlaybackController::steps() const { return m_steps; }
+
 const ExecutionStep &PlaybackController::current() const
 {
     static const ExecutionStep empty;

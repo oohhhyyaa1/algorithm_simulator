@@ -4,7 +4,6 @@
 #include <vector>
 #include <string>
 #include <chrono>
-#include <functional>
 
 class PlaybackController {
 public:
@@ -23,13 +22,13 @@ public:
     int comparisons() const;
     int swaps() const;
     int writes() const;
-    int stepIndex() const { return m_index; }
-    int stepCount() const { return static_cast<int>(m_steps.size()); }
-    bool playing() const { return m_playing; }
+    int stepIndex() const;
+    int stepCount() const;
+    bool playing() const;
     bool complete() const;
-    double speed() const { return m_speed; }
-    std::string algorithm() const { return m_algorithm; }
-    int searchTarget() const { return m_searchTarget; }
+    double speed() const;
+    std::string algorithm() const;
+    int searchTarget() const;
     void setSpeed(double speed);
 
     bool sortInput(const std::string &text, std::string *errorMsg = nullptr);
@@ -46,7 +45,7 @@ public:
     // Call regularly in update loop to advance when playing
     bool update(std::chrono::milliseconds elapsed);
 
-    const std::vector<ExecutionStep>& steps() const { return m_steps; }
+    const std::vector<ExecutionStep>& steps() const;
     const ExecutionStep& current() const;
 
 private:
