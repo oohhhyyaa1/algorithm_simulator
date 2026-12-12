@@ -8,7 +8,7 @@ Developed and maintained by **Rayyan**.
 
 ---
 
-## ⚡ Key Features
+## Key Features
 
 - **Sorting Algorithms Studio**: Step through Bubble Sort, Selection Sort, Insertion Sort, Merge Sort, and Quick Sort with real-time proportional bar charts, operation narration, comparison counters, and swap metrics.
 - **Searching Algorithms Studio**: Visualize Linear Search and Binary Search with target tracing, midpoint inspection, and automated sorted-input preparation.
@@ -21,7 +21,7 @@ Developed and maintained by **Rayyan**.
 
 ---
 
-## 🛠️ Technology Stack
+## Technology Stack
 
 - **Language**: C++17
 - **Terminal UI Framework**: [FTXUI v5.0.0](https://github.com/ArthurSonzogni/FTXUI)
@@ -31,7 +31,7 @@ Developed and maintained by **Rayyan**.
 
 ---
 
-## 🚀 Installation & Build
+## Installation & Build
 
 ### Prerequisites
 - CMake 3.21 or higher
@@ -68,26 +68,25 @@ ctest --test-dir build --output-on-failure
 
 ---
 
-## 🎮 Controls & Shortcuts
+## Controls & Shortcuts
 
 | Action | Keyboard | Mouse |
 |---|---|---|
-| **Navigate Menus & Controls** | `↑` / `↓` / `Tab` / `Shift+Tab` | Hover / Click |
+| **Navigate Menus & Controls** | `Up` / `Down` / `Tab` / `Shift+Tab` | Hover / Click |
 | **Select / Activate** | `Enter` | Click |
-| **Play / Pause** | `Space` | Click `[▶/⏸ Play]` |
-| **Step Forward / Backward** | `→` / `←` | Click `[Next ▶]` / `[◀ Prev]` |
-| **Restart Visualization** | `R` / `r` | Click `[⏮ Restart]` |
-| **Return to Main Menu** | `Esc` | Click `[⮌ Menu]` |
+| **Play / Pause** | `Space` | Click `[Play/Pause]` |
+| **Step Forward / Backward** | `Right` / `Left` | Click `[Next]` / `[Previous]` |
+| **Restart Visualization** | `R` / `r` | Click `[Restart]` |
+| **Return to Main Menu** | `Esc` | Click `[Menu]` |
 | **Exit Application** | `Q` / `q` (from Main Menu) | Click `Exit` |
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
 ├── CMakeLists.txt          # CMake build configuration with FetchContent for FTXUI
 ├── README.md               # Project documentation
-├── CHANGELOG.md            # Release changelog
 ├── run.bat                 # Windows quick-launch script
 ├── src/
 │   ├── main.cpp            # TUI screens, event loop, and component routers
@@ -97,11 +96,13 @@ ctest --test-dir build --output-on-failure
 │   │   ├── sortingalgorithms.h/cpp   # Bubble, Selection, Insertion, Merge, Quick Sort
 │   │   └── searchalgorithms.cpp      # Linear and Binary Search execution logic
 │   ├── datastructures/
-│   │   └── structures.h              # SinglyLinkedList, Stack, Queue, BST, WeightedGraph
+│   │   ├── structures.h              # Data structure declarations
+│   │   └── structures.cpp            # Data structure implementations
 │   ├── controllers/
 │   │   ├── structurecontroller.h/cpp # Data structure state & traversal controller
 │   │   ├── graphcontroller.h/cpp     # Graph execution, editing & pathfinding
-│   │   └── settingscontroller.h      # Preferences, speed & history state
+│   │   ├── settingscontroller.h      # Preferences, speed & history declarations
+│   │   └── settingscontroller.cpp    # Preferences and activity history behavior
 │   └── engine/
 │       ├── step.h                    # ExecutionStep snapshot definition
 │       └── playbackcontroller.h/cpp  # Reversible step navigation and timing engine
@@ -111,7 +112,7 @@ ctest --test-dir build --output-on-failure
 
 ---
 
-## 🧪 Testing
+## Testing
 
 The test suite validates algorithm correctness, edge cases (empty arrays, single elements, reverse-sorted inputs), data structure invariants, shortest paths, and playback reversibility.
 
@@ -121,7 +122,7 @@ ctest --test-dir build --output-on-failure
 
 ---
 
-## 🗺️ Roadmap
+## Roadmap
 
 - [x] Complete migration from Qt Quick/QML to pure C++17 and FTXUI.
 - [x] Responsive layout with vertical proportional sorting bars.
@@ -133,6 +134,6 @@ ctest --test-dir build --output-on-failure
 
 ---
 
-## 📄 License
+## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.

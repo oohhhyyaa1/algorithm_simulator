@@ -134,6 +134,8 @@ void GraphController::run(int start)
     }
     m_startNode = start;
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
+    m_lastError.clear();
     m_steps.clear();
     m_index = 0;
     const int n = m_nodeCount;
@@ -256,35 +258,46 @@ void GraphController::run(int start)
 void GraphController::next()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_index + 1 < static_cast<int>(m_steps.size())) ++m_index;
 }
 
 void GraphController::previous()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_index > 0) --m_index;
 }
 
 void GraphController::restart()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     m_index = 0;
 }
 
 void GraphController::playPause()
 {
-    if (m_playing) m_playing = false;
-    else if (m_index + 1 < static_cast<int>(m_steps.size())) m_playing = true;
+    if (m_playing) {
+        m_playing = false;
+    } else if (m_index + 1 < static_cast<int>(m_steps.size())) {
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
+        m_playing = true;
+    }
 }
 
 void GraphController::startPlayback()
 {
-    if (m_index + 1 < static_cast<int>(m_steps.size())) m_playing = true;
+    if (!m_playing && m_index + 1 < static_cast<int>(m_steps.size())) {
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
+        m_playing = true;
+    }
 }
 
 void GraphController::pausePlayback()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
 }
 
 bool GraphController::addEdge(int from, int to, int weight, std::string *errorMsg)

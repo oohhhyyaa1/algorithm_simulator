@@ -14,10 +14,17 @@ int StructureController::traversalCount() const { return static_cast<int>(m_trav
 const std::vector<int> &StructureController::traversal() const { return m_traversal; }
 std::string StructureController::traversalOrder() const { return m_traversalOrder; }
 bool StructureController::isTraversing() const { return m_traversing; }
-void StructureController::pauseTraversal() { m_traversing = false; }
+void StructureController::pauseTraversal()
+{
+    m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
+}
 void StructureController::resumeTraversal()
 {
-    if (m_traversalIndex + 1 < static_cast<int>(m_traversal.size())) m_traversing = true;
+    if (m_traversalIndex + 1 < static_cast<int>(m_traversal.size())) {
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
+        m_traversing = true;
+    }
 }
 
 StructureController::StructureController()
@@ -56,6 +63,7 @@ void StructureController::setKind(const std::string &k)
     m_queue.clear();
     m_tree = BinarySearchTree{};
     m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     m_traversal.clear();
     m_traversalIndex = -1;
 
@@ -84,6 +92,7 @@ void StructureController::reset()
     m_queue.clear();
     m_tree = BinarySearchTree{};
     m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     m_traversal.clear();
     m_traversalIndex = -1;
     m_status = "Structure cleared.";
@@ -162,6 +171,7 @@ void StructureController::search(int value)
 void StructureController::traverse(const std::string &order)
 {
     m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     m_traversal.clear();
     m_traversalIndex = -1;
     if (m_kind != "Binary Search Tree") {
@@ -194,6 +204,7 @@ void StructureController::traverse(const std::string &order)
 void StructureController::nextTraversalStep()
 {
     m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_traversalIndex < 0 || m_traversalIndex + 1 >= static_cast<int>(m_traversal.size())) return;
     ++m_traversalIndex;
     m_status = m_traversalOrder + ": visiting " + std::to_string(traversalValue()) + " (" + std::to_string(m_traversalIndex + 1) + " of " + std::to_string(m_traversal.size()) + ").";
@@ -202,6 +213,7 @@ void StructureController::nextTraversalStep()
 void StructureController::previousTraversalStep()
 {
     m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_traversalIndex <= 0) return;
     --m_traversalIndex;
     m_status = m_traversalOrder + ": revisiting " + std::to_string(traversalValue()) + " (" + std::to_string(m_traversalIndex + 1) + " of " + std::to_string(m_traversal.size()) + ").";
@@ -210,6 +222,7 @@ void StructureController::previousTraversalStep()
 void StructureController::restartTraversal()
 {
     m_traversing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_traversal.empty()) return;
     m_traversalIndex = 0;
     m_status = m_traversalOrder + ": restarted at " + std::to_string(traversalValue()) + " (1 of " + std::to_string(m_traversal.size()) + ").";

@@ -133,6 +133,7 @@ void PlaybackController::selectAlgorithm(const std::string &name)
                   : SortingAlgorithms::generate(m_algorithm, m_input);
     m_index = 0;
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     updatePositions();
 }
 
@@ -143,6 +144,7 @@ void PlaybackController::setSearchTarget(int target)
         m_steps = SortingAlgorithms::search(m_algorithm, m_input, m_searchTarget);
         m_index = 0;
         m_playing = false;
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
         updatePositions();
     }
 }
@@ -150,6 +152,7 @@ void PlaybackController::setSearchTarget(int target)
 void PlaybackController::next()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_index + 1 < static_cast<int>(m_steps.size())) ++m_index;
     updatePositions();
 }
@@ -157,6 +160,7 @@ void PlaybackController::next()
 void PlaybackController::previous()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     if (m_index > 0) --m_index;
     updatePositions();
 }
@@ -164,29 +168,39 @@ void PlaybackController::previous()
 void PlaybackController::restart()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     m_index = 0;
     updatePositions();
 }
 
 void PlaybackController::playPause()
 {
-    if (m_playing) m_playing = false;
-    else if (!complete()) m_playing = true;
+    if (m_playing) {
+        m_playing = false;
+    } else if (!complete()) {
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
+        m_playing = true;
+    }
 }
 
 void PlaybackController::startPlayback()
 {
-    if (!complete()) m_playing = true;
+    if (!complete() && !m_playing) {
+        m_elapsedSinceStep = std::chrono::milliseconds(0);
+        m_playing = true;
+    }
 }
 
 void PlaybackController::pausePlayback()
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
 }
 
 void PlaybackController::seek(int index)
 {
     m_playing = false;
+    m_elapsedSinceStep = std::chrono::milliseconds(0);
     m_index = std::max(0, std::min(index, std::max(0, static_cast<int>(m_steps.size()) - 1)));
     updatePositions();
 }

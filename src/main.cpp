@@ -16,11 +16,31 @@
 #include <sstream>
 #include <thread>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <algorithm>
 #include <chrono>
 
 using namespace ftxui;
+
+static bool parseInteger(const std::string &text, int &value)
+{
+    try {
+        size_t first = 0;
+        while (first < text.size() && std::isspace(static_cast<unsigned char>(text[first]))) ++first;
+        size_t last = text.size();
+        while (last > first && std::isspace(static_cast<unsigned char>(text[last - 1]))) --last;
+        if (first == last) return false;
+        const std::string trimmed = text.substr(first, last - first);
+        size_t parsed = 0;
+        const int result = std::stoi(trimmed, &parsed);
+        if (parsed != trimmed.size()) return false;
+        value = result;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
 
 // Custom sleek button style with crystal clear high-contrast text
 ButtonOption StyledButton(bool primary = false) {
@@ -40,7 +60,7 @@ MenuOption HighContrastMenuOption() {
     MenuOption opt;
     opt.entries_option.transform = [](const EntryState &state) {
         if (state.active) {
-            return text(" ▶ " + state.label + " ") | bold | color(theme::c_text_primary) | bgcolor(theme::c_bg_hover);
+            return text(" > " + state.label + " ") | bold | color(theme::c_text_primary) | bgcolor(theme::c_bg_hover);
         } else if (state.focused) {
             return text("   " + state.label + " ") | bold | color(theme::c_warning) | bgcolor(theme::c_bg_elevated);
         } else {
@@ -84,15 +104,19 @@ int main() {
     int searchAlgoSelected = 0;
     bool searchShowConfig = false;
     bool searchShowDetails = false;
+    searchPlayback.sortInput(searchInputText);
 
     // Structure state
     int structKindSelected = 0;
     std::string structValueText = "5";
     std::string structPosText = "0";
+    std::string structInputError;
     int bstTraverseSelected = 0;
 
     // Graph state
     int graphAlgoSelected = 0;
+    std::string graphStartText = "0";
+    std::string graphDestinationText = "6";
     std::string graphEdgeFrom = "0";
     std::string graphEdgeTo = "1";
     std::string graphEdgeWeight = "3";
@@ -121,7 +145,7 @@ int main() {
 
         Elements rightGroup;
         if (showBack && currentTab != 0) {
-            rightGroup.push_back(text("[Esc] Menu  ") | color(theme::c_text_muted));
+        rightGroup.push_back(text("[Esc] Menu  ") | color(theme::c_text_muted));
         }
 
         return hbox({
@@ -136,7 +160,7 @@ int main() {
             text(" ") | bgcolor(theme::c_bg_secondary),
             text(shortcuts) | color(theme::c_text_secondary),
             filler(),
-            text("Click or Keyboard  ") | color(theme::c_text_muted),
+            text("Algorythm TUI  ") | color(theme::c_text_muted),
         }) | bgcolor(theme::c_bg_secondary) | ftxui::size(HEIGHT, EQUAL, 1);
     };
 
@@ -197,13 +221,13 @@ int main() {
     // -------------------------------------------------------------
     int menuSelected = 0;
     std::vector<std::string> menuEntries = {
-        "  1.  Sorting Algorithms        [Bubble, Selection, Insertion, Merge, Quick] ",
-        "  2.  Searching Algorithms      [Linear Search, Binary Search]               ",
-        "  3.  Data Structures           [Linked List, Stack, Queue, BST]             ",
-        "  4.  Graph Algorithms          [BFS, DFS, Dijkstra's Shortest Path]         ",
-        "  5.  Algorithm Comparison      [Dual-Engine Real-Time Benchmark]            ",
-        "  6.  Settings & Preferences    [Playback Speed, Accessibility]              ",
-        "  7.  Exit Algorythm                                                         "
+        "1  Sorting       Bubble · Selection · Insertion · Merge · Quick",
+        "2  Searching    Linear · Binary",
+        "3  Structures   Linked list · Stack · Queue · BST",
+        "4  Graphs       BFS · DFS · Dijkstra",
+        "5  Compare      Run two sorting algorithms side by side",
+        "6  Settings     Playback speed · Accessibility",
+        "7  Exit"
     };
 
     auto openSelectedStudio = [&] {
@@ -252,43 +276,23 @@ int main() {
 
     auto mainRenderer = Renderer(mainContainer, [&]() -> Element {
         return vbox({
-            renderHeader("Studio Landing", "Interactive Terminal Learning Studio", false),
+            renderHeader("Main Menu", "Select a workspace", false),
+            separator() | color(theme::c_border),
+            text("Choose a workspace") | bold | color(theme::c_accent),
+            text("Use ↑/↓ and Enter, or press a number.") | color(theme::c_text_muted),
+            separatorEmpty(),
+            mainMenu->Render(),
+            separatorEmpty(),
+            [&]() -> Element {
+                if (settings.recentActivities().empty()) return text("No recent sessions") | color(theme::c_text_muted);
+                const auto &act = settings.recentActivities().front();
+                return hbox({
+                    text("Last session: ") | color(theme::c_text_muted),
+                    text(act.section + " / " + act.algorithm) | color(theme::c_text_primary),
+                });
+            }(),
             filler(),
-            hbox({
-                filler(),
-                vbox({
-                    hbox({
-                        filler(),
-                        text("  A L G O R Y T H M  ") | bold | color(theme::c_accent) | bgcolor(theme::c_bg_elevated),
-                        filler(),
-                    }),
-                    text("Interactive Terminal Learning Studio") | color(theme::c_text_muted) | center,
-                    separatorEmpty(),
-                    text("Choose a learning studio to inspect, step through, or benchmark:") | color(theme::c_text_secondary) | center,
-                    separatorEmpty(),
-                    mainMenu->Render() | center,
-                    separatorEmpty(),
-                    hbox({ filler(), btnOpenMenu->Render(), filler() }),
-                    separatorEmpty(),
-                    [&]() -> Element {
-                        if (settings.recentActivities().empty()) return text("");
-                        Elements items;
-                        items.push_back(text("Recent Sessions") | bold | color(theme::c_accent));
-                        for (size_t i = 0; i < std::min<size_t>(3, settings.recentActivities().size()); ++i) {
-                            const auto &act = settings.recentActivities()[i];
-                            items.push_back(hbox({
-                                text(" • " + act.section + ": ") | color(theme::c_text_muted),
-                                text(act.algorithm) | color(theme::c_text_primary),
-                                text(act.input.empty() ? "" : (" [" + act.input + "]")) | color(theme::c_text_muted),
-                            }));
-                        }
-                        return vbox(std::move(items)) | theme::card;
-                    }(),
-                }) | theme::card | ftxui::size(WIDTH, GREATER_THAN, 70) | ftxui::size(WIDTH, LESS_THAN, 86),
-                filler(),
-            }),
-            filler(),
-            renderFooter("↑/↓: Navigate  │  Enter / Click: Select  │  q: Quit"),
+            renderFooter("↑/↓ Navigate  Enter Open  1–6 Jump  7/Q Quit"),
         }) | theme::bg_base;
     });
 
@@ -321,12 +325,12 @@ int main() {
     }, StyledButton());
 
     auto btnSortConfigToggle = Button("Config", [&] { sortShowConfig = !sortShowConfig; }, StyledButton());
-    auto btnSortRestart = Button("⏮ Restart", [&] { sortPlayback.restart(); }, StyledButton());
-    auto btnSortPrev = Button("◀ Prev", [&] { sortPlayback.previous(); }, StyledButton());
-    auto btnSortPlayPause = Button("▶/⏸ Play", [&] { sortPlayback.playPause(); }, StyledButton(true));
-    auto btnSortNext = Button("Next ▶", [&] { sortPlayback.next(); }, StyledButton());
-    auto btnSortDetailsToggle = Button("ℹ Details", [&] { sortShowDetails = !sortShowDetails; }, StyledButton());
-    auto btnSortBack = Button("⮌ Menu", [&] { currentTab = 0; }, StyledButton());
+    auto btnSortRestart = Button("Restart", [&] { sortPlayback.restart(); }, StyledButton());
+    auto btnSortPrev = Button("Previous", [&] { sortPlayback.previous(); }, StyledButton());
+    auto btnSortPlayPause = Button("Play/Pause", [&] { sortPlayback.playPause(); }, StyledButton(true));
+    auto btnSortNext = Button("Next", [&] { sortPlayback.next(); }, StyledButton());
+    auto btnSortDetailsToggle = Button("Details", [&] { sortShowDetails = !sortShowDetails; }, StyledButton());
+    auto btnSortBack = Button("Menu", [&] { currentTab = 0; }, StyledButton());
 
     auto sortPlaybackBar = Container::Horizontal({
         btnSortRestart,
@@ -344,9 +348,12 @@ int main() {
         btnSortRandom,
     });
 
-    auto sortContainer = Container::Vertical({
+    auto sortOptionsContainer = Container::Vertical({
         sortAlgoRadio,
         sortConfigBar,
+    });
+    auto sortContainer = Container::Vertical({
+        Maybe(sortOptionsContainer, [&] { return sortShowConfig; }),
         sortPlaybackBar,
     });
 
@@ -454,7 +461,7 @@ int main() {
                 filler(),
             }) | bgcolor(theme::c_bg_secondary),
 
-            renderFooter("Space: Play/Pause  │  ←/→: Step  │  R: Restart  │  Tab: Focus  │  Esc: Menu"),
+            renderFooter("Space: Play/Pause  |  Left/Right: Step  |  R: Restart  |  Tab: Focus  |  Esc: Menu"),
         }) | theme::bg_base;
     });
 
@@ -467,23 +474,29 @@ int main() {
     auto searchTargetComp = Input(&searchTargetText, "Target");
 
     auto btnSearchApply = Button("Load & Search", [&] {
-        int target = 6;
-        try { target = std::stoi(searchTargetText); } catch (...) { searchError = "Target must be an integer."; return; }
-        searchPlayback.selectAlgorithm(searchAlgoNames[searchAlgoSelected]);
-        searchPlayback.setSearchTarget(target);
-        if (searchPlayback.sortInput(searchInputText, &searchError)) {
-            searchError = "";
-            settings.recordRecentActivity({"Searching", searchAlgoNames[searchAlgoSelected], searchInputText, target, true});
+        int target = 0;
+        if (!parseInteger(searchTargetText, target)) {
+            searchError = "Target must be a whole number.";
+            return;
         }
+
+        PlaybackController updatedPlayback = searchPlayback;
+        updatedPlayback.selectAlgorithm(searchAlgoNames[searchAlgoSelected]);
+        updatedPlayback.setSearchTarget(target);
+        if (!updatedPlayback.sortInput(searchInputText, &searchError)) return;
+
+        searchPlayback = std::move(updatedPlayback);
+        searchError.clear();
+        settings.recordRecentActivity({"Searching", searchAlgoNames[searchAlgoSelected], searchInputText, target, true});
     }, StyledButton());
 
     auto btnSearchConfigToggle = Button("Config", [&] { searchShowConfig = !searchShowConfig; }, StyledButton());
-    auto btnSearchRestart = Button("⏮ Restart", [&] { searchPlayback.restart(); }, StyledButton());
-    auto btnSearchPrev = Button("◀ Prev", [&] { searchPlayback.previous(); }, StyledButton());
-    auto btnSearchPlayPause = Button("▶/⏸ Play", [&] { searchPlayback.playPause(); }, StyledButton(true));
-    auto btnSearchNext = Button("Next ▶", [&] { searchPlayback.next(); }, StyledButton());
-    auto btnSearchDetailsToggle = Button("ℹ Details", [&] { searchShowDetails = !searchShowDetails; }, StyledButton());
-    auto btnSearchBack = Button("⮌ Menu", [&] { currentTab = 0; }, StyledButton());
+    auto btnSearchRestart = Button("Restart", [&] { searchPlayback.restart(); }, StyledButton());
+    auto btnSearchPrev = Button("Previous", [&] { searchPlayback.previous(); }, StyledButton());
+    auto btnSearchPlayPause = Button("Play/Pause", [&] { searchPlayback.playPause(); }, StyledButton(true));
+    auto btnSearchNext = Button("Next", [&] { searchPlayback.next(); }, StyledButton());
+    auto btnSearchDetailsToggle = Button("Details", [&] { searchShowDetails = !searchShowDetails; }, StyledButton());
+    auto btnSearchBack = Button("Menu", [&] { currentTab = 0; }, StyledButton());
 
     auto searchPlaybackBar = Container::Horizontal({
         btnSearchRestart,
@@ -501,17 +514,16 @@ int main() {
         btnSearchApply,
     });
 
-    auto searchContainer = Container::Vertical({
+    auto searchOptionsContainer = Container::Vertical({
         searchAlgoRadio,
         searchConfigBar,
+    });
+    auto searchContainer = Container::Vertical({
+        Maybe(searchOptionsContainer, [&] { return searchShowConfig; }),
         searchPlaybackBar,
     });
 
     auto searchRenderer = Renderer(searchContainer, [&]() -> Element {
-        if (searchPlayback.algorithm() != searchAlgoNames[searchAlgoSelected]) {
-            searchPlayback.selectAlgorithm(searchAlgoNames[searchAlgoSelected]);
-        }
-
         int curStep = searchPlayback.stepIndex() + 1;
         int totalSteps = std::max(1, searchPlayback.stepCount());
         float progress = static_cast<float>(curStep) / static_cast<float>(totalSteps);
@@ -585,7 +597,7 @@ int main() {
                 filler(),
             }) | bgcolor(theme::c_bg_secondary),
 
-            renderFooter("Space: Play/Pause  │  ←/→: Step  │  R: Restart  │  Esc: Menu"),
+            renderFooter("Space: Play/Pause  |  Left/Right: Step  |  R: Restart  |  Esc: Menu"),
         }) | theme::bg_base;
     });
 
@@ -600,33 +612,49 @@ int main() {
 
     auto btnStructInsert = Button("+ Insert / Push", [&] {
         int v = 0, p = 0;
-        try { v = std::stoi(structValueText); } catch (...) { return; }
-        try { p = std::stoi(structPosText); } catch (...) { p = 0; }
+        if (!parseInteger(structValueText, v)) {
+            structInputError = "Value must be a whole number.";
+            return;
+        }
+        if (structureCtrl.kind() == "Linked List" && !parseInteger(structPosText, p)) {
+            structInputError = "List position must be a whole number.";
+            return;
+        }
         structureCtrl.insert(v, p);
+        structInputError.clear();
     }, StyledButton(true));
 
     auto btnStructRemove = Button("- Delete / Pop", [&] {
         int p = 0;
-        try { p = std::stoi(structPosText); } catch (...) { p = 0; }
+        if ((structureCtrl.kind() == "Linked List" || structureCtrl.kind() == "Binary Search Tree") &&
+            !parseInteger(structPosText, p)) {
+            structInputError = "Position or tree value must be a whole number.";
+            return;
+        }
         structureCtrl.remove(p);
+        structInputError.clear();
     }, StyledButton());
 
     auto btnStructSearch = Button("Search", [&] {
         int v = 0;
-        try { v = std::stoi(structValueText); } catch (...) { return; }
+        if (!parseInteger(structValueText, v)) {
+            structInputError = "Value must be a whole number.";
+            return;
+        }
         structureCtrl.search(v);
+        structInputError.clear();
     }, StyledButton());
 
-    auto btnStructReset = Button("Reset", [&] { structureCtrl.reset(); }, StyledButton());
+    auto btnStructReset = Button("Reset", [&] { structureCtrl.reset(); structInputError.clear(); }, StyledButton());
 
     std::vector<std::string> bstTraverseOrders = {"Inorder", "Preorder", "Postorder", "Level-order"};
     auto bstTraverseRadio = Radiobox(&bstTraverseOrders, &bstTraverseSelected);
 
     auto btnBstTraverse = Button("Traverse", [&] { structureCtrl.traverse(bstTraverseOrders[bstTraverseSelected]); }, StyledButton());
-    auto btnBstPrev = Button("◀ Prev", [&] { structureCtrl.previousTraversalStep(); }, StyledButton());
-    auto btnBstNext = Button("Next ▶", [&] { structureCtrl.nextTraversalStep(); }, StyledButton());
+    auto btnBstPrev = Button("Previous", [&] { structureCtrl.previousTraversalStep(); }, StyledButton());
+    auto btnBstNext = Button("Next", [&] { structureCtrl.nextTraversalStep(); }, StyledButton());
     auto btnBstRestart = Button("Restart", [&] { structureCtrl.restartTraversal(); }, StyledButton());
-    auto btnStructBack = Button("⮌ Menu", [&] { currentTab = 0; }, StyledButton());
+    auto btnStructBack = Button("Menu", [&] { currentTab = 0; }, StyledButton());
 
     auto structActionRow = Container::Horizontal({
         structValueInput,
@@ -692,14 +720,14 @@ int main() {
             if (vals.empty()) return text("Empty Queue") | center | color(theme::c_text_muted);
             Elements items;
             items.push_back(text(" FRONT ") | bold | color(theme::c_warning) | bgcolor(theme::c_bg_elevated));
-            items.push_back(text(" ◀ ") | color(theme::c_text_muted));
+            items.push_back(text(" <- ") | color(theme::c_text_muted));
             for (size_t i = 0; i < vals.size(); ++i) {
                 items.push_back(
                     text(" " + std::to_string(vals[i]) + " ") | bold | color(theme::c_text_primary) | bgcolor(theme::c_bg_elevated)
                 );
-                if (i + 1 < vals.size()) items.push_back(text(" ◀ ") | color(theme::c_text_muted));
+                if (i + 1 < vals.size()) items.push_back(text(" <- ") | color(theme::c_text_muted));
             }
-            items.push_back(text(" ◀ ") | color(theme::c_text_muted));
+            items.push_back(text(" <- ") | color(theme::c_text_muted));
             items.push_back(text(" REAR ") | bold | color(theme::c_accent) | bgcolor(theme::c_bg_elevated));
             return hbox(std::move(items)) | center;
         } else {
@@ -734,6 +762,7 @@ int main() {
     auto structRenderer = Renderer(structContainer, [&]() -> Element {
         if (structureCtrl.kind() != structKinds[structKindSelected]) {
             structureCtrl.setKind(structKinds[structKindSelected]);
+            structInputError.clear();
         }
 
         return vbox({
@@ -782,7 +811,7 @@ int main() {
             // Status message callout
             hbox({
                 text("  ") | bgcolor(theme::c_accent),
-                text(" " + structureCtrl.status()) | color(theme::c_text_primary),
+                text(" " + (structInputError.empty() ? structureCtrl.status() : structInputError)) | color(theme::c_text_primary),
                 filler(),
             }) | bgcolor(theme::c_bg_secondary),
 
@@ -793,7 +822,7 @@ int main() {
                 filler(),
             }) | xflex | yflex,
 
-            renderFooter("Click operations  │  Tab: Navigate inputs  │  Esc: Menu"),
+            renderFooter("Tab Navigate  Enter Select  Esc Menu"),
         }) | theme::bg_base;
     });
 
@@ -803,32 +832,62 @@ int main() {
     std::vector<std::string> graphAlgoNames = {"Breadth-First Search", "Depth-First Search", "Dijkstra's Shortest Path"};
     auto graphAlgoRadio = Radiobox(&graphAlgoNames, &graphAlgoSelected);
 
+    auto graphStartComp = Input(&graphStartText, "Start node");
+    auto graphDestinationComp = Input(&graphDestinationText, "Destination");
     auto graphEdgeFromComp = Input(&graphEdgeFrom, "From");
     auto graphEdgeToComp = Input(&graphEdgeTo, "To");
     auto graphEdgeWeightComp = Input(&graphEdgeWeight, "Weight");
 
+    auto btnGraphRun = Button("Run from node", [&] {
+        int start = 0;
+        if (!parseInteger(graphStartText, start) || start < 0 || start >= graphCtrl.nodeCount()) {
+            graphStatusMsg = "Start node must be between 0 and " + std::to_string(graphCtrl.nodeCount() - 1) + ".";
+            return;
+        }
+        graphCtrl.setAlgorithm(graphAlgoNames[graphAlgoSelected]);
+        graphCtrl.run(start);
+        graphStartText = std::to_string(start);
+        graphStatusMsg = graphCtrl.lastError();
+    }, StyledButton());
+
     auto btnGraphAddEdge = Button("+ Edge", [&] {
         int u = 0, v = 0, w = 1;
-        try { u = std::stoi(graphEdgeFrom); v = std::stoi(graphEdgeTo); w = std::stoi(graphEdgeWeight); } catch (...) { return; }
-        graphCtrl.addEdge(u, v, w, &graphStatusMsg);
+        if (!parseInteger(graphEdgeFrom, u) || !parseInteger(graphEdgeTo, v) || !parseInteger(graphEdgeWeight, w)) {
+            graphStatusMsg = "Enter whole numbers for both endpoints and the weight.";
+            return;
+        }
+        if (graphCtrl.addEdge(u, v, w, &graphStatusMsg)) graphStatusMsg.clear();
     }, StyledButton());
 
     auto btnGraphRemoveEdge = Button("- Edge", [&] {
         int u = 0, v = 0;
-        try { u = std::stoi(graphEdgeFrom); v = std::stoi(graphEdgeTo); } catch (...) { return; }
-        graphCtrl.removeEdge(u, v, &graphStatusMsg);
+        if (!parseInteger(graphEdgeFrom, u) || !parseInteger(graphEdgeTo, v)) {
+            graphStatusMsg = "Enter whole numbers for both edge endpoints.";
+            return;
+        }
+        if (graphCtrl.removeEdge(u, v, &graphStatusMsg)) graphStatusMsg.clear();
     }, StyledButton());
 
-    auto btnGraphAddNode = Button("+ Node", [&] { graphCtrl.addNode(&graphStatusMsg); }, StyledButton());
-    auto btnGraphRemoveNode = Button("- Node", [&] { graphCtrl.removeNode(graphCtrl.nodeCount() - 1, &graphStatusMsg); }, StyledButton());
+    auto btnGraphAddNode = Button("+ Node", [&] {
+        if (graphCtrl.addNode(&graphStatusMsg)) graphStatusMsg.clear();
+    }, StyledButton());
+    auto btnGraphRemoveNode = Button("- Node", [&] {
+        if (graphCtrl.removeNode(graphCtrl.nodeCount() - 1, &graphStatusMsg)) {
+            graphStartText = std::to_string(graphCtrl.startNode());
+            int destination = 0;
+            if (!parseInteger(graphDestinationText, destination)) destination = graphCtrl.nodeCount() - 1;
+            graphDestinationText = std::to_string(std::max(0, std::min(destination, graphCtrl.nodeCount() - 1)));
+            graphStatusMsg.clear();
+        }
+    }, StyledButton());
 
     auto btnGraphConfigToggle = Button("Editor", [&] { graphShowConfig = !graphShowConfig; }, StyledButton());
-    auto btnGraphRestart = Button("⏮ Restart", [&] { graphCtrl.restart(); }, StyledButton());
-    auto btnGraphPrev = Button("◀ Prev", [&] { graphCtrl.previous(); }, StyledButton());
-    auto btnGraphPlayPause = Button("▶/⏸ Play", [&] { graphCtrl.playPause(); }, StyledButton(true));
-    auto btnGraphNext = Button("Next ▶", [&] { graphCtrl.next(); }, StyledButton());
-    auto btnGraphDetailsToggle = Button("ℹ Details", [&] { graphShowDetails = !graphShowDetails; }, StyledButton());
-    auto btnGraphBack = Button("⮌ Menu", [&] { currentTab = 0; }, StyledButton());
+    auto btnGraphRestart = Button("Restart", [&] { graphCtrl.restart(); }, StyledButton());
+    auto btnGraphPrev = Button("Previous", [&] { graphCtrl.previous(); }, StyledButton());
+    auto btnGraphPlayPause = Button("Play/Pause", [&] { graphCtrl.playPause(); }, StyledButton(true));
+    auto btnGraphNext = Button("Next", [&] { graphCtrl.next(); }, StyledButton());
+    auto btnGraphDetailsToggle = Button("Details", [&] { graphShowDetails = !graphShowDetails; }, StyledButton());
+    auto btnGraphBack = Button("Menu", [&] { currentTab = 0; }, StyledButton());
 
     auto graphPlaybackBar = Container::Horizontal({
         btnGraphRestart,
@@ -840,19 +899,17 @@ int main() {
         btnGraphBack,
     });
 
-    auto graphConfigBar = Container::Horizontal({
-        btnGraphAddNode,
-        btnGraphRemoveNode,
-        graphEdgeFromComp,
-        graphEdgeToComp,
-        graphEdgeWeightComp,
-        btnGraphAddEdge,
-        btnGraphRemoveEdge,
+    auto graphConfigBar = Container::Vertical({
+        Container::Horizontal({graphStartComp, btnGraphRun, graphDestinationComp, btnGraphAddNode, btnGraphRemoveNode}),
+        Container::Horizontal({graphEdgeFromComp, graphEdgeToComp, graphEdgeWeightComp, btnGraphAddEdge, btnGraphRemoveEdge}),
     });
 
-    auto graphContainer = Container::Vertical({
+    auto graphOptionsContainer = Container::Vertical({
         graphAlgoRadio,
         graphConfigBar,
+    });
+    auto graphContainer = Container::Vertical({
+        Maybe(graphOptionsContainer, [&] { return graphShowConfig; }),
         graphPlaybackBar,
     });
 
@@ -861,7 +918,8 @@ int main() {
         const auto &cur = ctrl.current();
         const auto &edges = ctrl.edgeList();
 
-        Elements nodeElements;
+        Elements nodeRows;
+        Elements nodeRow;
         for (int i = 0; i < n; ++i) {
             bool isActive = (i == cur.active);
             bool isDiscovered = (std::find(cur.discovered.begin(), cur.discovered.end(), i) != cur.discovered.end());
@@ -882,30 +940,44 @@ int main() {
 
             auto bg = isActive ? theme::c_bg_hover : theme::c_bg_elevated;
 
-            nodeElements.push_back(
+            nodeRow.push_back(
                 text(" " + label + " ") | bold | color(col) | bgcolor(bg)
             );
-            nodeElements.push_back(text("  "));
+            if ((i + 1) % 4 == 0 || i + 1 == n) {
+                nodeRows.push_back(hbox(std::move(nodeRow)) | center);
+                nodeRow.clear();
+            } else {
+                nodeRow.push_back(text("  "));
+            }
         }
 
-        Elements edgeElements;
+        Elements edgeRows;
+        Elements edgeRow;
+        int edgeIndex = 0;
         for (const auto &e : edges) {
             bool isEdgeActive = (cur.active == e.from && cur.edgeTo == e.to) || (cur.active == e.to && cur.edgeTo == e.from);
-            edgeElements.push_back(
+            edgeRow.push_back(
                 text(" " + std::to_string(e.from) + " ─(" + std::to_string(e.weight) + ")─ " + std::to_string(e.to) + " ")
                     | (isEdgeActive ? (bold | color(theme::c_warning) | bgcolor(theme::c_bg_hover)) : color(theme::c_text_secondary))
             );
-            edgeElements.push_back(text("   "));
+            ++edgeIndex;
+            if (edgeIndex % 4 == 0 || edgeIndex == static_cast<int>(edges.size())) {
+                edgeRows.push_back(hbox(std::move(edgeRow)) | center);
+                edgeRow.clear();
+            } else {
+                edgeRow.push_back(text("   "));
+            }
         }
+        if (edgeRows.empty()) edgeRows.push_back(text("No edges in this graph") | color(theme::c_text_muted) | center);
 
         return vbox({
             text("Nodes State") | bold | color(theme::c_accent) | center,
             separatorEmpty(),
-            hbox(std::move(nodeElements)) | center,
+            vbox(std::move(nodeRows)) | center,
             separatorEmpty(),
             text("Weighted Undirected Edges") | bold | color(theme::c_accent) | center,
             separatorEmpty(),
-            hbox(std::move(edgeElements)) | center,
+            vbox(std::move(edgeRows)) | center,
         }) | center;
     };
 
@@ -927,11 +999,19 @@ int main() {
                 }),
                 separatorEmpty(),
                 hbox({
-                    text("Nodes: ") | color(theme::c_text_muted),
+                    text("Start: ") | color(theme::c_text_muted),
+                    graphStartComp->Render() | bgcolor(theme::c_bg_elevated) | ftxui::size(WIDTH, EQUAL, 8),
+                    text(" "),
+                    btnGraphRun->Render(),
+                    text(" Destination: ") | color(theme::c_text_muted),
+                    graphDestinationComp->Render() | bgcolor(theme::c_bg_elevated) | ftxui::size(WIDTH, EQUAL, 8),
+                    text("  Nodes: ") | color(theme::c_text_muted),
                     btnGraphAddNode->Render(),
                     text(" "),
                     btnGraphRemoveNode->Render(),
-                    text("  Edge (U, V, W): ") | color(theme::c_text_muted),
+                }),
+                hbox({
+                    text("Edge (U, V, W): ") | color(theme::c_text_muted),
                     graphEdgeFromComp->Render() | bgcolor(theme::c_bg_elevated) | ftxui::size(WIDTH, EQUAL, 5),
                     text(" "),
                     graphEdgeToComp->Render() | bgcolor(theme::c_bg_elevated) | ftxui::size(WIDTH, EQUAL, 5),
@@ -951,8 +1031,11 @@ int main() {
             Elements detailItems;
             detailItems.push_back(hbox({ text("Examined Edges: ") | color(theme::c_text_muted), text(std::to_string(graphCtrl.edgesExamined())) | bold | color(theme::c_text_primary) }));
             if (graphCtrl.algorithm() == "Dijkstra's Shortest Path") {
-                detailItems.push_back(hbox({ text("Shortest path to destination (6): ") | color(theme::c_text_muted), [&]{
-                    auto path = graphCtrl.shortestPathTo(6);
+                detailItems.push_back(hbox({ text("Shortest path to destination (" + graphDestinationText + "): ") | color(theme::c_text_muted), [&]{
+                    int destination = -1;
+                    if (!parseInteger(graphDestinationText, destination)) return text("Enter a valid node number") | color(theme::c_warning);
+                    if (destination < 0 || destination >= graphCtrl.nodeCount()) return text("Destination is outside the graph") | color(theme::c_warning);
+                    auto path = graphCtrl.shortestPathTo(destination);
                     std::ostringstream ss;
                     for (size_t i = 0; i < path.size(); ++i) {
                         if (i > 0) ss << " → ";
@@ -1003,7 +1086,7 @@ int main() {
                 filler(),
             }) | bgcolor(theme::c_bg_secondary),
 
-            renderFooter("Space: Play/Pause  │  ←/→: Step  │  R: Restart  │  Esc: Menu"),
+            renderFooter("Space: Play/Pause  |  Left/Right: Step  |  R: Restart  |  Esc: Menu"),
         }) | theme::bg_base;
     });
 
@@ -1022,10 +1105,10 @@ int main() {
         }
     }, StyledButton());
 
-    auto btnCompRunBoth = Button("▶ Run Both", [&] { compA.startPlayback(); compB.startPlayback(); }, StyledButton(true));
-    auto btnCompPauseBoth = Button("⏸ Pause", [&] { compA.pausePlayback(); compB.pausePlayback(); }, StyledButton());
-    auto btnCompRestartBoth = Button("⏮ Restart", [&] { compA.restart(); compB.restart(); }, StyledButton());
-    auto btnCompBack = Button("⮌ Menu", [&] { currentTab = 0; }, StyledButton());
+    auto btnCompRunBoth = Button("Run Both", [&] { compA.startPlayback(); compB.startPlayback(); }, StyledButton(true));
+    auto btnCompPauseBoth = Button("Pause", [&] { compA.pausePlayback(); compB.pausePlayback(); }, StyledButton());
+    auto btnCompRestartBoth = Button("Restart", [&] { compA.restart(); compB.restart(); }, StyledButton());
+    auto btnCompBack = Button("Menu", [&] { currentTab = 0; }, StyledButton());
 
     auto compControls = Container::Horizontal({
         btnCompRunBoth,
@@ -1103,7 +1186,7 @@ int main() {
                 filler(),
             }) | bgcolor(theme::c_bg_secondary),
 
-            renderFooter("Run Both to compare operations side-by-side  │  Esc: Menu"),
+            renderFooter("Run Both to compare operations side-by-side  |  Esc: Menu"),
         }) | theme::bg_base;
     });
 
@@ -1197,6 +1280,17 @@ int main() {
     auto mainTab = Container::Tab(tabs, &currentTab);
 
     auto rootComponent = CatchEvent(mainTab, [&](Event event) {
+        if (event == Event::Custom) {
+            if (currentTab == 1) sortPlayback.update(std::chrono::milliseconds(50));
+            else if (currentTab == 2) searchPlayback.update(std::chrono::milliseconds(50));
+            else if (currentTab == 3) structureCtrl.update(std::chrono::milliseconds(50));
+            else if (currentTab == 4) graphCtrl.update(std::chrono::milliseconds(50));
+            else if (currentTab == 5) {
+                compA.update(std::chrono::milliseconds(50));
+                compB.update(std::chrono::milliseconds(50));
+            }
+            return true;
+        }
         if (event == Event::Escape) {
             if (currentTab != 0) {
                 currentTab = 0;
@@ -1206,6 +1300,18 @@ int main() {
         if (event == Event::Character('q') || event == Event::Character('Q')) {
             if (currentTab == 0) {
                 screen.ExitLoopClosure()();
+                return true;
+            }
+        }
+        if (currentTab == 0 && event.is_character()) {
+            const std::string key = event.character();
+            if (key == "7") {
+                screen.ExitLoopClosure()();
+                return true;
+            }
+            if (key.size() == 1 && key[0] >= '1' && key[0] <= '6') {
+                menuSelected = key[0] - '1';
+                openSelectedStudio();
                 return true;
             }
         }
@@ -1232,23 +1338,7 @@ int main() {
     std::thread timerThread([&] {
         while (running) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            bool needRedraw = false;
-            if (currentTab == 1) {
-                needRedraw = sortPlayback.update(std::chrono::milliseconds(50));
-            } else if (currentTab == 2) {
-                needRedraw = searchPlayback.update(std::chrono::milliseconds(50));
-            } else if (currentTab == 3) {
-                needRedraw = structureCtrl.update(std::chrono::milliseconds(50));
-            } else if (currentTab == 4) {
-                needRedraw = graphCtrl.update(std::chrono::milliseconds(50));
-            } else if (currentTab == 5) {
-                bool updA = compA.update(std::chrono::milliseconds(50));
-                bool updB = compB.update(std::chrono::milliseconds(50));
-                needRedraw = updA || updB;
-            }
-            if (needRedraw) {
-                screen.PostEvent(Event::Custom);
-            }
+            if (running) screen.PostEvent(Event::Custom);
         }
     });
 

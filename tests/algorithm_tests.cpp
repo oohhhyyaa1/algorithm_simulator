@@ -225,6 +225,14 @@ void testDataStructures() {
     ASSERT_EQ(controller.traversalValue(), 8);
     ASSERT_EQ(controller.traversalIndex(), 0);
     ASSERT_EQ(controller.traversalCount(), 7);
+    controller.update(std::chrono::milliseconds(500));
+    controller.pauseTraversal();
+    controller.resumeTraversal();
+    ASSERT_FALSE(controller.update(std::chrono::milliseconds(200)));
+    ASSERT_TRUE(controller.update(std::chrono::milliseconds(450)));
+    ASSERT_EQ(controller.traversalIndex(), 1);
+    controller.restartTraversal();
+    ASSERT_EQ(controller.traversalIndex(), 0);
     controller.previousTraversalStep();
     ASSERT_EQ(controller.traversalIndex(), 0);
     controller.nextTraversalStep();
@@ -276,6 +284,17 @@ void testGraph() {
     ASSERT_TRUE(graphController.lastError().find("start node") != std::string::npos);
     ASSERT_EQ(graphController.stepCount(), stepCountBefore);
     ASSERT_EQ(graphController.narration(), narrationBefore);
+    graphController.run(0);
+    ASSERT_TRUE(graphController.lastError().empty());
+
+    GraphController timedGraph;
+    timedGraph.startPlayback();
+    ASSERT_FALSE(timedGraph.update(std::chrono::milliseconds(500)));
+    timedGraph.pausePlayback();
+    timedGraph.startPlayback();
+    ASSERT_FALSE(timedGraph.update(std::chrono::milliseconds(200)));
+    ASSERT_TRUE(timedGraph.update(std::chrono::milliseconds(450)));
+    ASSERT_EQ(timedGraph.stepIndex(), 1);
 
     graphController.setSpeed(2.0);
     ASSERT_EQ(graphController.speed(), 2.0);
@@ -425,6 +444,14 @@ void testPlaybackAndComparison() {
     ASSERT_TRUE(playback.stepIndex() > 0);
     const int pausedAt = playback.stepIndex();
     playback.pausePlayback();
+    PlaybackController timedPlayback;
+    timedPlayback.startPlayback();
+    ASSERT_FALSE(timedPlayback.update(std::chrono::milliseconds(500)));
+    timedPlayback.pausePlayback();
+    timedPlayback.startPlayback();
+    ASSERT_FALSE(timedPlayback.update(std::chrono::milliseconds(200)));
+    ASSERT_TRUE(timedPlayback.update(std::chrono::milliseconds(450)));
+    ASSERT_EQ(timedPlayback.stepIndex(), 1);
     ASSERT_FALSE(playback.playing());
     playback.update(std::chrono::milliseconds(500));
     ASSERT_EQ(playback.stepIndex(), pausedAt);
